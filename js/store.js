@@ -1,6 +1,6 @@
 // IndexedDB-Speicher für Chats, Nachrichten und Bilder.
 //
-// chats    { id, title, modeId, createdAt, updatedAt }
+// chats    { id, title, modeId, createdAt, updatedAt, pinned?, titleCustom? }
 // messages { id, chatId, role, parts[], status, createdAt }   Index: chatId
 // blobs    { id, mime, blob, createdAt }
 //
@@ -120,21 +120,26 @@ export async function getChat(id) {
   return reqP(db.transaction('chats').objectStore('chats').get(id));
 }
 
-/** Alle Chats, neueste zuerst. */
+/** Alle Chats: angeheftete zuerst, innerhalb davon neueste zuerst. */
 export async function listChats() {
   const db = await openDb();
   const all = await reqP(db.transaction('chats').objectStore('chats').getAll());
-  return all.sort((a, b) => b.updatedAt - a.updatedAt);
+  return all.sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.updatedAt - a.updatedAt);
 }
 
-export async function updateChat(id, patch) {
+/**
+ * @param {object} [o]
+ * @param {boolean} [o.touch=true] false: updatedAt bleibt. Anheften und
+ *   Umbenennen sollen die Reihenfolge nicht ändern, nur neue Nachrichten.
+ */
+export async function updateChat(id, patch, { touch = true } = {}) {
   let updated = null;
   await tx(['chats'], 'readwrite', (t) => {
     const os = t.objectStore('chats');
     os.get(id).onsuccess = (e) => {
       const cur = e.target.result;
       if (!cur) return;
-      updated = { ...cur, ...patch, id, updatedAt: patch.updatedAt || stamp() };
+      updated = { ...cur, ...patch, id, updatedAt: patch.updatedAt || (touch ? stamp() : cur.updatedAt) };
       os.put(updated);
     };
   });
@@ -256,7 +261,7 @@ export async function exportAll() {
       }
       msgsOut.push({ role: m.role, status: m.status, createdAt: m.createdAt, parts });
     }
-    out.chats.push({ title: c.title, modeId: c.modeId, createdAt: c.createdAt, messages: msgsOut });
+    out.chats.push({ title: c.title, modeId: c.modeId, pinned: Boolean(c.pinned), createdAt: c.createdAt, messages: msgsOut });
   }
   return out;
 }

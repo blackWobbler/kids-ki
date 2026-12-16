@@ -336,6 +336,39 @@ test('Store: Chat anlegen, Nachrichten, Reihenfolge, Titel', async () => {
   eq(store.titleFromText('Ein sehr sehr langer Satz ohne Punkt der einfach immer weiter geht'), 'Ein sehr sehr langer Satz ohne Punkt…');
 });
 
+test('Store: Anheften und Umbenennen ändern die Reihenfolge nicht, Angeheftete zuerst', async () => {
+  await store.clearAll();
+  const a = await store.createChat({ modeId: 'chat', title: 'A' });
+  await new Promise((r) => setTimeout(r, 5));
+  const b = await store.createChat({ modeId: 'chat', title: 'B' });
+  eq((await store.listChats()).map((c) => c.title), ['B', 'A']);
+  const before = (await store.getChat(a.id)).updatedAt;
+  await store.updateChat(a.id, { pinned: true }, { touch: false });
+  await store.updateChat(a.id, { title: 'Mein A', titleCustom: true }, { touch: false });
+  eq((await store.getChat(a.id)).updatedAt, before, 'updatedAt unverändert');
+  eq((await store.listChats()).map((c) => c.title), ['Mein A', 'B']);
+  await store.addMessage(b.id, { role: 'user', parts: [{ type: 'text', text: 'neu' }] });
+  eq((await store.listChats()).map((c) => c.title), ['Mein A', 'B'], 'Angeheftet bleibt oben');
+  const exp = await store.exportAll();
+  eq(exp.chats.find((c) => c.title === 'Mein A').pinned, true);
+});
+
+test('Ablauf: eigener Chat-Name wird nicht automatisch überschrieben', async () => {
+  settings._setStorage(memStorage());
+  settings.updateSettings({ apiKey: 'sk-test', profile: { name: 'Mia', ageGroup: 'kind', age: 10 } });
+  await store.clearAll();
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (url, init) => sseResponse([chunk('Hi', { finish_reason: 'stop' }), 'data: [DONE]\n\n'])(url, init);
+  try {
+    const chat = await chatService.startChat('chat');
+    const named = await store.updateChat(chat.id, { title: 'Mein Name', titleCustom: true }, { touch: false });
+    await chatService.sendMessage({ chat: named, text: 'Erste Frage' }).done;
+    eq((await store.getChat(chat.id)).title, 'Mein Name');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
 test('Store: Löschen entfernt Nachrichten und Bilder', async () => {
   await store.clearAll();
   const c = await store.createChat({ modeId: 'homework' });

@@ -31,11 +31,16 @@ Jeder Browser hat eigene Daten: Einstellungen und Chats bleiben auf dem jeweilig
 
 - Eigenes macOS-Konto oder Firefox-Profil für das Kind.
 - URL als Lesezeichen und im Dock (Adresse aus der Adresszeile in den Dock ziehen).
-- Optional: Entwicklerwerkzeuge in Firefox sperren, damit der Key nicht ausgelesen wird. Datei `/Applications/Firefox.app/Contents/Resources/distribution/policies.json`:
+- Optional: Entwicklerwerkzeuge in Firefox sperren, damit der Key nicht so leicht ausgelesen wird. Auf macOS empfiehlt Mozilla dafür systemweite Einstellungen statt `policies.json` ([Doku](https://firefox-admin-docs.mozilla.org/guides/policies-configuration/)). Im Terminal eines Admin-Kontos:
 
-```json
-{ "policies": { "DisableDeveloperTools": true } }
+```sh
+sudo defaults write /Library/Preferences/org.mozilla.firefox EnterprisePoliciesEnabled -bool TRUE
+sudo defaults write /Library/Preferences/org.mozilla.firefox DisableDeveloperTools -bool TRUE
 ```
+
+  Danach Firefox neu starten und `about:policies` öffnen: `DisableDeveloperTools` muss unter „Aktiv“ stehen. Die Sperre gilt für alle Konten auf diesem Mac und übersteht Firefox-Updates. Rückgängig: dieselben Befehle mit `sudo defaults delete /Library/Preferences/org.mozilla.firefox <Name>`.
+
+  Grenzen: Die Sperre wirkt nur in Firefox. Safari und Chrome haben eigene Entwicklerwerkzeuge (bei Bedarf über die Bildschirmzeit sperren), und ein Kind mit Admin-Rechten kann die Sperre aufheben. Der eigentliche Schutz bleibt das Budget bei OpenRouter.
 
 ## 5. Tests
 

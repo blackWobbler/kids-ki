@@ -8,7 +8,7 @@ import { createSidebar } from './ui/sidebar.js';
 import { createChatView } from './ui/chat.js';
 import { createComposer } from './ui/composer.js';
 import { createParents } from './ui/parents.js';
-import { confirmDialog } from './ui/dialogs.js';
+import { confirmDialog, textDialog } from './ui/dialogs.js';
 import { setIcon, h, downloadBlob } from './ui/dom.js';
 import { TEXTS } from './texts.js';
 
@@ -27,6 +27,8 @@ const composer = createComposer({ onSend: send, onStop: stop });
 const sidebar = createSidebar({
   onSelect: openChat,
   onNew: showHome,
+  onPin: pinChat,
+  onRename: renameChat,
   onDelete: removeChat,
   onExport: exportChats,
 });
@@ -116,6 +118,20 @@ async function openChat(id) {
   composer.focus();
   refreshSidebar();
   if (matchMedia('(max-width: 900px)').matches) setSidebar(false);
+}
+
+async function pinChat(chat, pinned) {
+  const updated = await store.updateChat(chat.id, { pinned }, { touch: false });
+  if (updated && state.chat && state.chat.id === chat.id) state.chat = updated;
+  refreshSidebar();
+}
+
+async function renameChat(chat) {
+  const title = await textDialog('Neuer Name für den Chat', { value: chat.title, maxLength: 40 });
+  if (!title || title === chat.title) return;
+  const updated = await store.updateChat(chat.id, { title, titleCustom: true }, { touch: false });
+  if (updated && state.chat && state.chat.id === chat.id) state.chat = updated;
+  refreshSidebar();
 }
 
 async function removeChat(chat) {

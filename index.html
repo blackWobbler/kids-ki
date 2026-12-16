@@ -19,7 +19,7 @@
         <span aria-hidden="true">＋</span> Neuer Chat
       </button>
       <nav class="chat-list-wrap" aria-label="Bisherige Chats">
-        <ul class="chat-list" id="chat-list"></ul>
+        <div id="chat-list"></div>
         <p class="chat-list-empty" id="chat-list-empty">Noch keine Chats.</p>
       </nav>
       <div class="sidebar-footer">
@@ -62,6 +62,19 @@
       <button type="button" class="btn btn-ghost" id="confirm-cancel">Abbrechen</button>
       <button type="button" class="btn btn-danger" id="confirm-ok">Ja</button>
     </div>
+  </dialog>
+
+  <dialog class="dialog" id="text-dialog" aria-labelledby="text-label">
+    <form id="text-form">
+      <div class="field">
+        <label id="text-label" for="text-input"></label>
+        <input type="text" id="text-input" autocomplete="off" spellcheck="true">
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost" id="text-cancel">Abbrechen</button>
+        <button type="submit" class="btn btn-primary" id="text-ok">Speichern</button>
+      </div>
+    </form>
   </dialog>
 
   <dialog class="dialog dialog-wide" id="parents-dialog" aria-labelledby="parents-title">

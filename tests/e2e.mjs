@@ -237,13 +237,57 @@ try {
     if (!(await evaluate('return document.getElementById("photo-btn").hidden'))) throw new Error('Foto-Button sichtbar');
   });
 
-  await step('Chat löschen mit Bestätigung', async () => {
-    await click('#new-chat');
-    await waitFor('document.querySelectorAll(".chat-item").length === 1');
-    await click('.chat-item-delete');
+  const titles = () => evaluate('return [...document.querySelectorAll(".chat-item-title")].map(e => e.textContent)');
+  const menuOf = async (title, label, shotName) => {
+    await evaluate(`const li = [...document.querySelectorAll('.chat-item')].find(li => li.querySelector('.chat-item-title').textContent === ${JSON.stringify(title)}); li.querySelector('.chat-item-menu').click(); return true;`);
+    await waitFor('document.getElementById("chat-menu").matches(":popover-open")');
+    if (shotName) await shot(shotName);
+    await evaluate(`[...document.querySelectorAll('#chat-menu [role=menuitem]')].find(b => b.textContent === ${JSON.stringify(label)}).click(); return true;`);
+  };
+
+  await step('Chat anheften: bleibt oben, auch wenn ein anderer neuer ist', async () => {
+    await type('#composer-input', 'Erzähl von einem Drachen');
+    await click('#send-btn');
+    await waitFor('document.querySelectorAll(".chat-item").length === 2');
+    await waitFor('!document.querySelector(".msg-assistant.is-streaming")', 8000);
+    const before = await titles();
+    if (before[0] !== 'Erzähl von einem Drachen') throw new Error('Reihenfolge vorher: ' + before);
+    await menuOf('Wie rechne ich 3/4 + 1/8?', 'Anheften');
+    await waitFor('document.querySelector(".chat-group-title") && document.querySelector(".chat-group-title").textContent === "Angeheftet"');
+    const after = await titles();
+    if (after[0] !== 'Wie rechne ich 3/4 + 1/8?') throw new Error('Reihenfolge nachher: ' + after);
+    if (!(await evaluate('return Boolean(document.querySelector(".chat-item.is-pinned .chat-item-pin"))'))) throw new Error('Pin-Symbol fehlt');
+    if (!(await evaluate('return document.activeElement && document.activeElement.classList.contains("chat-item-menu")'))) throw new Error('Fokus nach Anheften verloren');
+  });
+
+  await step('Chat umbenennen, Name bleibt nach Neuladen', async () => {
+    await menuOf('Wie rechne ich 3/4 + 1/8?', 'Umbenennen');
+    await waitFor('document.getElementById("text-dialog").open');
+    if ((await evaluate('return document.getElementById("text-input").value')) !== 'Wie rechne ich 3/4 + 1/8?') throw new Error('Vorbelegung');
+    await type('#text-input', '  Bruchrechnen  ');
+    await click('#text-ok');
+    await waitFor('!document.getElementById("text-dialog").open');
+    await waitFor('document.querySelector(".chat-item-title").textContent === "Bruchrechnen"');
+    // Abbrechen ändert nichts
+    await menuOf('Bruchrechnen', 'Umbenennen');
+    await waitFor('document.getElementById("text-dialog").open');
+    await type('#text-input', 'Quatsch');
+    await click('#text-cancel');
+    await load();
+    await waitFor('document.querySelectorAll(".chat-item").length === 2');
+    const t = await titles();
+    if (t[0] !== 'Bruchrechnen' || t[1] !== 'Erzähl von einem Drachen') throw new Error('nach Neuladen: ' + t);
+    await shot('06-angeheftet');
+  });
+
+  await step('Chat lösen und löschen über das Menü', async () => {
+    await menuOf('Bruchrechnen', 'Nicht mehr anheften', '07-menue');
+    await waitFor('!document.querySelector(".chat-group-title")');
+    await menuOf('Bruchrechnen', 'Löschen');
     await waitFor('document.getElementById("confirm-dialog").open');
     await click('#confirm-ok');
-    await waitFor('document.querySelectorAll(".chat-item").length === 0');
+    await waitFor('document.querySelectorAll(".chat-item").length === 1');
+    if ((await titles())[0] !== 'Erzähl von einem Drachen') throw new Error('falscher Chat gelöscht');
   });
 
   if (errors.length) results.push('\nBrowser-Fehler:\n' + errors.map((e) => '  ' + e).join('\n'));

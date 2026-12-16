@@ -56,7 +56,7 @@ async function run({ chat, text, images, onUpdate, signal }) {
 
   const history = await store.getMessages(chat.id);
   const userMsg = await store.addMessage(chat.id, { role: 'user', parts });
-  if (!history.length) {
+  if (!history.length && !chat.titleCustom) {
     await store.updateChat(chat.id, { title: store.titleFromText(clean || 'Foto-Frage') });
   }
   onUpdate({ type: 'user', message: userMsg });

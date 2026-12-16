@@ -43,6 +43,9 @@ const ICONS = {
   stop: ['M7 7h10v10H7z'],
   eye: ['M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'],
   download: ['M12 4v11', 'M7 10l5 5 5-5', 'M5 20h14'],
+  dots: ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'],
+  pin: ['M9 4h6', 'M10 4v6l-3 4h10l-3-4V4', 'M12 14v6'],
+  edit: ['M4 20h4L19 9l-4-4L4 16z', 'M13 7l4 4'],
 };
 
 export function icon(name, size = 24) {

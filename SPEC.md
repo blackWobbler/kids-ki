@@ -121,7 +121,8 @@ Allgemein:
 
 Layout:
 
-- Seitenleiste (einklappbar): „Neuer Chat", Chatliste (Titel = erster Satz, max. 40 Zeichen), Löschen mit Bestätigung, Menüpunkt „Meine Chats sichern" (JSON-Export, nur für das Kind).
+- Seitenleiste (einklappbar): „Neuer Chat", Chatliste (Titel = erster Satz, max. 40 Zeichen), Menüpunkt „Meine Chats sichern" (JSON-Export, nur für das Kind).
+- Pro Chat ein „⋯“-Menü: Anheften/Lösen, Umbenennen (max. 40 Zeichen, wird danach nie automatisch überschrieben), Löschen mit Bestätigung. Angeheftete Chats stehen oben unter „Angeheftet“. Anheften und Umbenennen ändern die Reihenfolge nicht, nur neue Nachrichten.
 - Hauptbereich leer: Begrüßung mit Namen und Modus-Kacheln.
 - Hauptbereich Chat: Sprechblasen (Kind rechts, KI links), Kopieren-Button an KI-Antworten, Bilder als Vorschau.
 - Eingabe: mehrzeilig, Enter sendet, Shift+Enter neue Zeile. Foto-Button und Drag-and-Drop nur in Modi mit `imageIn`. Senden wird während des Streamings zu Stopp.
@@ -185,7 +186,7 @@ pin {hash, salt}, firstRunDone
 IndexedDB `kinder-ki`, Version 1, mit Migrationsfunktion pro Version:
 
 ```
-chats    { id, title, modeId, createdAt, updatedAt }
+chats    { id, title, modeId, createdAt, updatedAt, pinned?, titleCustom? }
 messages { id, chatId, role, parts[], status, createdAt }   Index: chatId
 blobs    { id, mime, blob, createdAt }
 ```
