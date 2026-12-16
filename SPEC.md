@@ -1,0 +1,247 @@
+# Spezifikation: Kinder-KI (kindgerechte Web-App für OpenRouter)
+
+Version 2 · Stand 16.12.2026
+
+## 1. Ziel
+
+Eine schlanke, kindgerechte Chat-App für Kinder von etwa 8 bis 15 Jahren, jeweils auf einem eigenen Rechner. Abrechnung nach Verbrauch über OpenRouter mit hartem Budget pro Kind. Kein eigenes Backend, kein Build-Step, keine Frameworks.
+
+Nicht-Ziele (Version 1): Eltern-Einsicht in Chats, Synchronisation zwischen Geräten, Spracheingabe, Dark Mode, Bildgenerierung (architektonisch vorbereitet, siehe Abschnitt 9).
+
+## 2. Zielumgebung
+
+- Hardware: auch ältere Macs, z. B. mit macOS 12 Monterey.
+- Browser: Firefox (aktuell, primär). Chrome 150 muss ebenfalls funktionieren.
+- Erlaubt ist jedes HTML-, CSS- und JS-Feature, das in Chrome 150 und in aktuellem Firefox stabil läuft, inklusive ES-Module, `async/await`, CSS Custom Properties, `:has()`, Nesting.
+- Kein experimentelles API, kein Feature hinter Flags.
+
+## 3. Architektur und Hosting
+
+- Rein statische Dateien, gehostet auf GitHub Pages (HTTPS, eigene Subdomain `<user>.github.io/<repo>`).
+- Das Repo darf öffentlich sein. Es enthält niemals Keys, Prompts mit persönlichen Daten oder Chat-Inhalte.
+- Alle Nutzerdaten liegen ausschließlich lokal im Browser des jeweiligen Kindes.
+- Der Browser spricht direkt mit der OpenRouter-API (CORS).
+
+Dateistruktur (Vorschlag, kleine Dateien erleichtern Review und Wartung):
+
+```
+index.html
+css/app.css
+js/app.js            Einstieg, Routing zwischen Ansichten
+js/config.js         Defaults: Modelle, Limits
+js/prompts.js        Standard-System-Prompts
+js/texts.js          Texte für das Kind (Fehler, Hinweise)
+js/modes.js          Modus-Registry (siehe 5.)
+js/context.js        Verlauf -> API-Nachrichten (Kostenkontrolle)
+js/chat-service.js   Ablauf einer Nachricht (speichern, streamen, Fehler)
+js/api.js            OpenRouter-Client: Streaming, Fehler-Mapping
+js/store.js          IndexedDB-Zugriff, Migrationen
+js/settings.js       localStorage-Einstellungen, PIN-Hash
+js/markdown.js       Eigener Mini-Renderer, erzeugt DOM-Knoten
+js/images.js         Upload, Komprimierung, Blob-Handling
+js/ui/sidebar.js
+js/ui/chat.js
+js/ui/composer.js
+js/ui/parents.js
+assets/icons/        SVG-Icons der Modi
+tests/               Browser-Tests (index.html, run-headless.mjs)
+```
+
+Externe Bibliotheken: keine. Markdown wird von einem eigenen Renderer verarbeitet, der ausschließlich über `document.createElement` und `textContent` arbeitet. Es wird nie `innerHTML` mit Modell-Output verwendet. Damit ist XSS strukturell ausgeschlossen.
+
+## 4. Sicherheitsmodell
+
+Grundsatz: Die eigentliche Absicherung liegt bei OpenRouter, nicht in der App. Der API-Key ist im Browser technisch auslesbar.
+
+Pflicht-Einrichtung bei OpenRouter (pro Kind ein eigener API-Key):
+
+- Budget-Policy: z. B. 3 USD pro Monat oder 1 USD pro Woche, automatischer Reset.
+- Model-Access-Policy: „Only Allow…" mit einer kuratierten Liste. Für das jüngere Kind strenger.
+- Datenschutz: Training mit Daten ausschließen, Zero Data Retention wo verfügbar.
+- `openrouter/auto` wählt nur aus den freigegebenen Modellen.
+
+In der App:
+
+- Eltern-PIN (4 bis 6 Ziffern) schützt vor versehentlichen Änderungen, nicht vor Angriffen. Speicherung als PBKDF2-SHA-256 mit Zufalls-Salt (`crypto.subtle`). Es gibt keine Standard-PIN: Beim ersten Öffnen des Elternbereichs wird eine PIN festgelegt.
+- Nach 5 Fehleingaben 60 Sekunden Sperre.
+- Optionale Härtung: Firefox-Richtlinie `DisableDeveloperTools` per `policies.json` im Kinder-Profil (Anleitung in der README).
+
+## 5. Profil und Modi
+
+### Profil (eine Installation = ein Kind)
+
+Felder: Vorname, Altersstufe (`kind` ≈ 8 bis 11, `teen` ≈ 12 bis 15). Die Altersstufe steuert Ton, Sprachniveau und Vorsicht der System-Prompts.
+
+### Prompt-Aufbau
+
+Jede Anfrage bekommt einen System-Prompt aus drei Teilen:
+
+1. Basis-Prompt (für alle Modi): Sicherheitsregeln, Sprache Deutsch, altersgerechter Ton, bei heiklen Themen auf Eltern oder Vertrauenspersonen verweisen, keine persönlichen Daten erfragen.
+2. Altersstufen-Baustein (`kind` oder `teen`).
+3. Modus-Prompt.
+
+Platzhalter: `{name}`, `{alter}`. Alle drei Teile sind im Elternbereich editierbar und einzeln auf Standard zurücksetzbar.
+
+### Modus-Registry
+
+Jeder Modus ist ein Objekt mit festen Feldern. Neue Modi entstehen ohne Umbau.
+
+```js
+{
+  id: 'homework',
+  title: 'Hausaufgaben-Hilfe',
+  icon: 'assets/icons/homework.svg',
+  promptKey: 'mode.homework',
+  capabilities: { textIn: true, imageIn: true, imageOut: false },
+  transport: 'chat',            // 'chat' | 'image'
+  modelKey: 'chatModel',        // Verweis auf Einstellung
+  enabled: true
+}
+```
+
+Modi in Version 1:
+
+| Modus | Verhalten | Foto-Upload |
+| - | - | - |
+| Hausaufgaben-Hilfe (Standard) | Sokratisch: fragt nach, gibt Tipps, erklärt Schritte, verrät die Endlösung erst nach eigenem Versuch | ja |
+| Schreiben & Geschichten | Kreativer Schreibpartner, gibt Feedback statt fertiger Aufsätze für die Schule | nein |
+| Fragen & Quatschen | Freundlicher Gesprächspartner für Wissen und Alltagsfragen | ja |
+
+Vorbereitet (Version 2): `paint` mit `transport: 'image'`, `capabilities.imageOut: true`, `enabled: false`.
+
+Der Modus wird beim Start eines Chats gewählt und ist pro Chat fest. Ein Moduswechsel startet einen neuen Chat.
+
+## 6. Benutzeroberfläche
+
+Allgemein:
+
+- Hell, freundlich, ruhig. Grundschrift 18 px, Zeilenhöhe 1,5, Kontrast mindestens WCAG AA.
+- Keine Modellnamen, Token, Kosten oder Rohfehler im Kinderbereich.
+- Vollständig per Tastatur bedienbar, sichtbarer Fokus, `aria-label` an Icon-Buttons, `prefers-reduced-motion` respektieren.
+
+Layout:
+
+- Seitenleiste (einklappbar): „Neuer Chat", Chatliste (Titel = erster Satz, max. 40 Zeichen), Löschen mit Bestätigung, Menüpunkt „Meine Chats sichern" (JSON-Export, nur für das Kind).
+- Hauptbereich leer: Begrüßung mit Namen und Modus-Kacheln.
+- Hauptbereich Chat: Sprechblasen (Kind rechts, KI links), Kopieren-Button an KI-Antworten, Bilder als Vorschau.
+- Eingabe: mehrzeilig, Enter sendet, Shift+Enter neue Zeile. Foto-Button und Drag-and-Drop nur in Modi mit `imageIn`. Senden wird während des Streamings zu Stopp.
+- Kopfzeile: aktueller Modus, Zahnrad für den Elternbereich.
+
+Erster Start ohne Einrichtung: freundlicher Hinweis „Mama oder Papa müssen die App erst einrichten" mit Zahnrad-Verweis.
+
+## 7. Elternbereich (PIN)
+
+- Profil: Vorname, Altersstufe.
+- OpenRouter-Key: Passwortfeld mit Anzeigen-Schalter, Button „Verbindung testen" (zeigt verbleibendes Budget über den Key-Info-Endpunkt).
+- Modelle:
+  - Chat-Modell (Default `openrouter/auto`)
+  - Foto-Modell für Nachrichten mit Bild (Default `openai/gpt-6.2-sol`, im Live-Test zuverlässig bei Handschrift; `openrouter/auto` wählte ein zu schwaches Modell)
+  - Bild-Modell (für Version 2, Feld vorhanden, Modus noch deaktiviert)
+- Prompts: Basis, Altersstufen, Modi. Jeweils mit „Zurücksetzen".
+- Limits: max. Antwortlänge (`max_tokens`), Kontextlänge (siehe 8.).
+- PIN ändern.
+- „Alle Daten löschen" (Chats und Einstellungen, doppelte Bestätigung).
+- Diagnose: letzter technischer Fehler im Klartext (nur hier sichtbar).
+
+Der Elternbereich zeigt keine Chat-Inhalte.
+
+## 8. OpenRouter-Integration
+
+- Endpunkt Text: `POST https://openrouter.ai/api/v1/chat/completions`
+- Header: `Authorization: Bearer <key>`, `Content-Type: application/json`, `HTTP-Referer` (Seiten-URL), `X-OpenRouter-Title: Kinder-KI`, `X-OpenRouter-App-Visibility: hidden` (App erscheint nicht in öffentlichen Rankings). CORS-Preflight für alle Header geprüft.
+- Streaming: `stream: true`, `fetch` + `ReadableStream`, SSE-Zeilen parsen, Kommentarzeilen (`:`) ignorieren, `[DONE]` beenden. Fehler können auch mitten im Stream als `data`-Event mit `error` kommen. Stopp über `AbortController`; Teilantwort bleibt erhalten und wird als „abgebrochen" markiert. Abbruch stoppt bei unterstützten Anbietern auch die Abrechnung.
+- Kein `reasoning`-Parameter. Bei Claude-Modellen schaltet er das Nachdenken erst ein, mit mindestens 1024 Tokens Budget, das von `max_tokens` abgeht (im Live-Test wurde dadurch eine Geschichte nach wenigen Sätzen abgeschnitten). Denkschritte werden nie angezeigt, weil die App nur `delta.content` liest.
+- Bilder im Input: Komprimierung per Canvas auf max. 1280 px, JPEG 0,8. Versand als `image_url` mit Data-URL.
+
+Kostenkontrolle:
+
+- Kontext: nur die letzten 12 Nachrichten (einstellbar) werden mitgeschickt.
+- Bilder werden nur in der Nachricht mitgesendet, zu der sie gehören, und in den 2 darauffolgenden Anfragen. Danach ersetzt durch den Text „[Foto von vorhin]".
+- `max_tokens` Default 1600 (Puffer für Modelle, die von sich aus kurz nachdenken).
+- Chat-Titel ohne zusätzliche API-Anfrage.
+
+Fehler-Mapping (kindgerechte Texte, technische Details nur in der Diagnose):
+
+| Fall | Meldung an das Kind (Beispiel) |
+| - | - |
+| 401 Key ungültig, 404 Modell unbekannt | „Hier stimmt etwas mit der Einrichtung nicht. Sag bitte Mama oder Papa Bescheid." |
+| 403 mit `metadata.limit_source` = Guardrail-/Key-Budget | „Das KI-Guthaben ist für diesen Zeitraum aufgebraucht. Sag bitte Mama oder Papa Bescheid." |
+| 402 Kontoguthaben leer | „Das KI-Guthaben ist aufgebraucht. Sag bitte Mama oder Papa Bescheid." |
+| 429 | „Die KI ist gerade sehr beschäftigt. Versuch es gleich nochmal." |
+| 5xx / Modell nicht verfügbar | „Die KI hat gerade einen Schluckauf. Versuch es nochmal." |
+| Offline | „Keine Internetverbindung." |
+| 403 sonst (Moderation, Guardrail, Refusal, Modell nicht freigegeben) | „Darauf kann ich leider nicht antworten. Frag mich gern etwas anderes." |
+
+## 9. Datenmodell
+
+`localStorage` (Schlüssel mit Präfix `kki.`):
+
+```
+settingsVersion, profile {name, ageGroup}, apiKey,
+models {chat, vision, image}, prompts {...}, limits {...},
+pin {hash, salt}, firstRunDone
+```
+
+IndexedDB `kinder-ki`, Version 1, mit Migrationsfunktion pro Version:
+
+```
+chats    { id, title, modeId, createdAt, updatedAt }
+messages { id, chatId, role, parts[], status, createdAt }   Index: chatId
+blobs    { id, mime, blob, createdAt }
+```
+
+`parts` ist eine Liste typisierter Bausteine:
+
+```js
+{ type: 'text', text: '...' }
+{ type: 'image_in', blobId: '...' }      // hochgeladenes Foto
+{ type: 'image_out', blobId: '...' }     // Version 2: erzeugtes Bild
+```
+
+`status`: `done` | `streaming` | `aborted` | `error`.
+
+Damit braucht die Bildgenerierung in Version 2 nur: Modus aktivieren, `transport: 'image'` in `api.js` implementieren, Rendering von `image_out` mit „Bild speichern".
+
+Hinweis: Löscht das Kind die Browserdaten, sind die Chats weg. Darauf in der App einmalig hinweisen und „Meine Chats sichern" anbieten.
+
+## 10. Umsetzungsphasen
+
+1. Grundgerüst: Dateistruktur, `settings.js`, `store.js` mit Migration, Erstlauf-Hinweis.
+2. API: `api.js` mit Streaming, Abbruch, Fehler-Mapping. Testbar per Konsole.
+3. Chat-UI: Seitenleiste, Modus-Kacheln, Verlauf, Markdown-Renderer, Composer.
+4. Foto-Upload: Komprimierung, Speicherung, Kontextregeln.
+5. Elternbereich: PIN, alle Einstellungen, Verbindungstest.
+6. Feinschliff: Barrierefreiheit, Texte, Prompts, Test auf beiden iMacs in Firefox und Chrome.
+7. (Version 2) Malen-Modus.
+
+## 11. Akzeptanzkriterien Version 1
+
+1. App lädt über die GitHub-Pages-URL in Firefox und Chrome 150 ohne Konsolenfehler.
+2. Ohne Einrichtung erscheint der Eltern-Hinweis; ohne PIN sind Key, Modelle und Prompts weder sichtbar noch änderbar.
+3. Antworten streamen sichtbar; Stopp bricht sofort ab und behält den Teiltext.
+4. Markdown (fett, kursiv, Listen, Überschriften, Code, Links) wird korrekt und ohne `innerHTML` dargestellt.
+5. Ein Foto eines Arbeitsblatts wird komprimiert gesendet und von der KI erkannt.
+6. Im Hausaufgaben-Modus nennt die KI bei einer Rechenaufgabe nicht sofort das Ergebnis.
+7. Chats und Fotos sind nach Neuladen und Browser-Neustart vorhanden.
+8. Budget erreicht, falscher Key und offline zeigen jeweils die kindgerechte Meldung.
+9. Ein neuer Modus lässt sich allein durch einen Eintrag in `modes.js` und einen Prompt ergänzen.
+
+## 12. Einrichtung (für die README)
+
+1. OpenRouter: Guthaben aufladen, zwei Keys anlegen, Budget-, Modell- und Datenschutz-Policies zuweisen.
+2. GitHub: Repo anlegen, Dateien hochladen, Pages aktivieren.
+3. Pro iMac: eigenes macOS-Konto oder Firefox-Profil für das Kind, URL als Lesezeichen und als Dock-Verknüpfung (URL in den Dock ziehen), optional `policies.json`.
+4. App öffnen, Zahnrad, PIN setzen, Profil, Key, Verbindung testen.
+
+## 13. Offene Prüfpunkte
+
+Geklärt: Attribution-Header, Fehlercodes (Budget = 403 mit `limit_source`), Key-Info über `GET /api/v1/key` (`effective_budget`), CORS.
+
+Geklärt im Live-Test (16.12.2026):
+
+- `openrouter/auto` wählt auch bei Fotos das billigste Modell (`openai/gpt-6-luna`), das Handschrift unzuverlässig liest. Foto-Modell fest auf `openai/gpt-6.2-sol` gestellt: alle Aufgaben korrekt gelesen, ca. 0,005 $ pro Foto-Frage.
+- `reasoning: { effort: 'low' }` wirkt bei Claude als Einschalter mit mind. 1024 Tokens Budget. Parameter entfernt.
+
+Noch offen (nur mit echtem Key testbar):
+
+- Image-API (`/api/v1/images`) und aktuelle Bildmodelle für Version 2.

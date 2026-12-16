@@ -1,0 +1,7 @@
+# Private working notes (family details), kept local only
+PROJECT_LOG.md
+HANDOFF.md
+GEMINI_BRIEFING.md
+
+.DS_Store
+node_modules/

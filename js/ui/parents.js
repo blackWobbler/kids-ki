@@ -1,0 +1,319 @@
+// Eltern-Bereich: PIN festlegen/prüfen, Einstellungen, Daten löschen.
+// Zeigt bewusst keine Chat-Inhalte.
+
+import { h, icon, setIcon } from './dom.js';
+import { confirmDialog } from './dialogs.js';
+import * as settings from '../settings.js';
+import * as store from '../store.js';
+import { getKeyInfo, ApiError } from '../api.js';
+import { AGE_GROUPS, DEFAULT_MODELS, DEFAULT_LIMITS } from '../config.js';
+import { MODES } from '../modes.js';
+
+const PROMPT_LABELS = {
+  base: 'Basis (gilt für alle Modi, enthält die Sicherheitsregeln)',
+  'age.kind': 'Altersstufe: Kind',
+  'age.teen': 'Altersstufe: Jugendlich',
+};
+
+export function createParents({ onChanged }) {
+  const dlg = document.getElementById('parents-dialog');
+  const body = document.getElementById('parents-body');
+  const closeBtn = document.getElementById('parents-close');
+  setIcon(closeBtn, 'close');
+
+  closeBtn.addEventListener('click', () => dlg.close());
+  dlg.addEventListener('close', () => {
+    body.replaceChildren(); // sperrt wieder
+    onChanged();
+  });
+
+  function open() {
+    if (settings.isPinSet()) renderPinEntry();
+    else renderCreatePin();
+    dlg.showModal();
+    const first = body.querySelector('input');
+    if (first) first.focus();
+  }
+
+  // ---------- PIN ----------
+
+  function pinInput(id, label, autocomplete) {
+    return h(
+      'div',
+      { class: 'field' },
+      h('label', { for: id }, label),
+      h('input', {
+        id,
+        type: 'password',
+        inputmode: 'numeric',
+        pattern: '[0-9]{4,6}',
+        maxlength: '6',
+        minlength: '4',
+        required: true,
+        autocomplete,
+        class: 'pin-input',
+      }),
+    );
+  }
+
+  function renderCreatePin() {
+    const msg = h('p', { class: 'form-msg', role: 'alert' });
+    const form = h(
+      'form',
+      { class: 'stack', novalidate: true },
+      h('p', {}, 'Willkommen! Lege zuerst eine Eltern-PIN fest (4 bis 6 Ziffern).'),
+      h('p', { class: 'muted' }, 'Die PIN schützt die Einstellungen vor versehentlichen Änderungen. Sie ist kein Schutz gegen gezielte Versuche, den API-Key auszulesen. Dafür sorgen Budget und Modell-Freigaben bei OpenRouter.'),
+      pinInput('pin-new', 'Neue PIN', 'new-password'),
+      pinInput('pin-new2', 'PIN wiederholen', 'new-password'),
+      msg,
+      h('div', { class: 'dialog-actions' }, h('button', { type: 'submit', class: 'btn btn-primary' }, 'PIN speichern')),
+    );
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const a = form.querySelector('#pin-new').value;
+      const b = form.querySelector('#pin-new2').value;
+      if (!settings.isValidPinFormat(a)) return (msg.textContent = 'Bitte 4 bis 6 Ziffern eingeben.');
+      if (a !== b) return (msg.textContent = 'Die beiden PINs stimmen nicht überein.');
+      await settings.setPin(a);
+      renderSettings();
+    });
+    body.replaceChildren(form);
+  }
+
+  function renderPinEntry() {
+    const msg = h('p', { class: 'form-msg', role: 'alert' });
+    const btn = h('button', { type: 'submit', class: 'btn btn-primary' }, 'Öffnen');
+    const form = h(
+      'form',
+      { class: 'stack', novalidate: true },
+      pinInput('pin-check', 'Eltern-PIN', 'current-password'),
+      msg,
+      h('div', { class: 'dialog-actions' }, btn),
+    );
+    const input = form.querySelector('#pin-check');
+
+    let timer = 0;
+    const showLock = () => {
+      const ms = settings.pinLockRemaining();
+      if (ms <= 0) {
+        clearInterval(timer);
+        timer = 0;
+        btn.disabled = false;
+        input.disabled = false;
+        msg.textContent = '';
+        return;
+      }
+      btn.disabled = true;
+      input.disabled = true;
+      msg.textContent = `Zu viele Versuche. Bitte ${Math.ceil(ms / 1000)} Sekunden warten.`;
+      if (!timer) timer = setInterval(showLock, 1000);
+    };
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const r = await settings.verifyPin(input.value);
+      input.value = '';
+      if (r.ok) return renderSettings();
+      if (r.lockedMs > 0) return showLock();
+      msg.textContent = `Falsche PIN. Noch ${r.attemptsLeft} Versuche.`;
+      input.focus();
+    });
+    body.replaceChildren(form);
+    showLock();
+  }
+
+  // ---------- Einstellungen ----------
+
+  function field(id, label, control, hint) {
+    control.id = id;
+    return h('div', { class: 'field' }, h('label', { for: id }, label), control, hint ? h('p', { class: 'hint-text' }, hint) : null);
+  }
+
+  function renderSettings() {
+    const s = settings.getSettings();
+    const status = h('p', { class: 'form-msg', role: 'status' });
+
+    // Profil
+    const name = h('input', { type: 'text', maxlength: '30', autocomplete: 'off', value: s.profile.name });
+    const ageGroup = h(
+      'select',
+      {},
+      Object.entries(AGE_GROUPS).map(([k, g]) => h('option', { value: k, selected: k === s.profile.ageGroup }, g.label)),
+    );
+    const age = h('input', { type: 'number', min: '6', max: '18', value: String(s.profile.age) });
+
+    // OpenRouter
+    const key = h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', value: s.apiKey, class: 'mono' });
+    const eye = h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Key anzeigen', 'aria-pressed': 'false' }, icon('eye', 20));
+    eye.addEventListener('click', () => {
+      const show = key.type === 'password';
+      key.type = show ? 'text' : 'password';
+      eye.setAttribute('aria-pressed', String(show));
+      eye.setAttribute('aria-label', show ? 'Key verbergen' : 'Key anzeigen');
+    });
+    const keyResult = h('p', { class: 'form-msg', role: 'status' });
+    const testBtn = h('button', { type: 'button', class: 'btn btn-ghost' }, 'Verbindung testen');
+    testBtn.addEventListener('click', async () => {
+      if (!key.value.trim()) return (keyResult.textContent = 'Bitte zuerst einen Key eintragen.');
+      testBtn.disabled = true;
+      keyResult.textContent = 'Prüfe…';
+      try {
+        const info = await getKeyInfo(key.value.trim());
+        keyResult.textContent = describeBudget(info);
+      } catch (e) {
+        keyResult.textContent = e instanceof ApiError ? `Fehler: ${e.detail || e.kind}` : String(e);
+      } finally {
+        testBtn.disabled = false;
+      }
+    });
+
+    // Modelle
+    const mChat = h('input', { type: 'text', class: 'mono', spellcheck: 'false', value: s.models.chat });
+    const mVision = h('input', { type: 'text', class: 'mono', spellcheck: 'false', value: s.models.vision });
+    const mImage = h('input', { type: 'text', class: 'mono', spellcheck: 'false', value: s.models.image, placeholder: 'kommt in Version 2' });
+
+    // Limits
+    const lCtx = h('input', { type: 'number', min: '2', max: '50', value: String(s.limits.contextMessages) });
+    const lImg = h('input', { type: 'number', min: '0', max: '10', value: String(s.limits.imageTurns) });
+    const lTok = h('input', { type: 'number', min: '100', max: '8000', step: '100', value: String(s.limits.maxTokens) });
+
+    // Prompts
+    const promptKeys = ['base', 'age.kind', 'age.teen', ...MODES.filter((m) => m.enabled).map((m) => m.promptKey)];
+    const promptAreas = new Map();
+    const promptBlocks = promptKeys.map((k) => {
+      const mode = MODES.find((m) => m.promptKey === k);
+      const label = PROMPT_LABELS[k] || (mode ? `Modus: ${mode.title}` : k);
+      const ta = h('textarea', { rows: '8', spellcheck: 'true' });
+      ta.value = settings.getPrompt(k);
+      const badge = h('span', { class: 'badge', hidden: !settings.isPromptCustomized(k) }, 'angepasst');
+      promptAreas.set(k, { ta, badge });
+      const reset = h('button', { type: 'button', class: 'btn btn-small btn-ghost' }, 'Auf Standard zurücksetzen');
+      reset.addEventListener('click', () => {
+        settings.resetPrompt(k);
+        ta.value = settings.getPrompt(k);
+        badge.hidden = true;
+      });
+      return h('details', { class: 'prompt-block' }, h('summary', {}, label, ' ', badge), ta, h('div', { class: 'row-end' }, reset));
+    });
+
+    const saveBtn = h('button', { type: 'submit', class: 'btn btn-primary' }, 'Speichern');
+
+    const form = h(
+      'form',
+      { class: 'settings', novalidate: true },
+      h('fieldset', {}, h('legend', {}, 'Kind'),
+        field('set-name', 'Vorname', name),
+        h('div', { class: 'row' }, field('set-agegroup', 'Altersstufe', ageGroup), field('set-age', 'Alter', age)),
+      ),
+      h('fieldset', {}, h('legend', {}, 'OpenRouter'),
+        h('div', { class: 'field' }, h('label', { for: 'set-key' }, 'API-Key'), h('div', { class: 'input-with-btn' }, key, eye)),
+        h('div', { class: 'row' }, testBtn),
+        keyResult,
+        h('p', { class: 'hint-text' }, 'Wichtig: Budget, Modell-Freigaben und „kein Training“ stellst du bei OpenRouter unter Guardrails für diesen Key ein. Das ist die eigentliche Sicherung.'),
+      ),
+      h('fieldset', {}, h('legend', {}, 'Modelle'),
+        field('set-mchat', 'Chat-Modell', mChat, `Standard: ${DEFAULT_MODELS.chat}. Wählt nur aus den bei OpenRouter freigegebenen Modellen.`),
+        field('set-mvision', 'Modell für Nachrichten mit Foto', mVision, 'Muss Bilder verstehen können.'),
+        field('set-mimage', 'Bild-Modell (Malen)', mImage, 'Noch nicht aktiv.'),
+      ),
+      h('fieldset', {}, h('legend', {}, 'Kosten-Bremsen'),
+        h('div', { class: 'row' },
+          field('set-lctx', 'Verlauf (Nachrichten)', lCtx, `Standard: ${DEFAULT_LIMITS.contextMessages}`),
+          field('set-limg', 'Foto mitsenden (Runden)', lImg, `Standard: ${DEFAULT_LIMITS.imageTurns}`),
+          field('set-ltok', 'Max. Antwortlänge (Tokens)', lTok, `Standard: ${DEFAULT_LIMITS.maxTokens}`),
+        ),
+      ),
+      h('fieldset', {}, h('legend', {}, 'Anweisungen an die KI'), h('p', { class: 'hint-text' }, 'Platzhalter: {name} und {alter}.'), ...promptBlocks),
+      h('div', { class: 'dialog-actions sticky-actions' }, status, saveBtn),
+    );
+    key.id = 'set-key';
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const nm = name.value.trim();
+      if (!nm) {
+        status.textContent = 'Bitte einen Vornamen eintragen.';
+        name.focus();
+        return;
+      }
+      settings.updateSettings({
+        apiKey: key.value,
+        profile: { name: nm, ageGroup: ageGroup.value, age: Number(age.value) || AGE_GROUPS[ageGroup.value].defaultAge },
+        models: {
+          chat: mChat.value.trim() || DEFAULT_MODELS.chat,
+          vision: mVision.value.trim() || DEFAULT_MODELS.vision,
+          image: mImage.value.trim(),
+        },
+        limits: { contextMessages: lCtx.value, imageTurns: lImg.value, maxTokens: lTok.value },
+      });
+      for (const [k, { ta, badge }] of promptAreas) {
+        settings.setPrompt(k, ta.value);
+        badge.hidden = !settings.isPromptCustomized(k);
+      }
+      status.textContent = settings.isConfigured() ? 'Gespeichert.' : 'Gespeichert. Es fehlt noch der API-Key.';
+    });
+
+    body.replaceChildren(form, renderPinChange(), renderDiagnosis(), renderDanger());
+  }
+
+  function renderPinChange() {
+    const msg = h('p', { class: 'form-msg', role: 'status' });
+    const form = h(
+      'form',
+      { class: 'stack', novalidate: true },
+      pinInput('pin-change', 'Neue PIN', 'new-password'),
+      pinInput('pin-change2', 'Neue PIN wiederholen', 'new-password'),
+      msg,
+      h('div', { class: 'row-end' }, h('button', { type: 'submit', class: 'btn btn-ghost' }, 'PIN ändern')),
+    );
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const a = form.querySelector('#pin-change').value;
+      const b = form.querySelector('#pin-change2').value;
+      if (!settings.isValidPinFormat(a)) return (msg.textContent = 'Bitte 4 bis 6 Ziffern eingeben.');
+      if (a !== b) return (msg.textContent = 'Die beiden PINs stimmen nicht überein.');
+      await settings.setPin(a);
+      form.reset();
+      msg.textContent = 'PIN geändert.';
+    });
+    return h('details', { class: 'section' }, h('summary', {}, 'PIN ändern'), form);
+  }
+
+  function renderDiagnosis() {
+    const e = settings.getLastError();
+    const text = e
+      ? `${new Date(e.at).toLocaleString('de-DE')}\nArt: ${e.kind}\nStatus: ${e.status || '–'}\nModell: ${e.model || '–'}\n${e.detail || ''}`
+      : 'Bisher keine Fehler.';
+    return h('details', { class: 'section' }, h('summary', {}, 'Diagnose: letzter Fehler'), h('pre', { class: 'diag' }, text));
+  }
+
+  function renderDanger() {
+    const btn = h('button', { type: 'button', class: 'btn btn-danger' }, 'Alle Daten löschen');
+    btn.addEventListener('click', async () => {
+      if (!(await confirmDialog('Wirklich alle Chats, Fotos und Einstellungen auf diesem Computer löschen?', { ok: 'Weiter' }))) return;
+      if (!(await confirmDialog('Letzte Frage: Das lässt sich nicht rückgängig machen. Jetzt löschen?', { ok: 'Endgültig löschen' }))) return;
+      await store.clearAll();
+      settings.clearSettings();
+      location.reload();
+    });
+    return h(
+      'details',
+      { class: 'section section-danger' },
+      h('summary', {}, 'Daten löschen'),
+      h('p', {}, 'Löscht alle Chats, Fotos und Einstellungen in diesem Browser. Der Key bei OpenRouter bleibt bestehen.'),
+      btn,
+    );
+  }
+
+  return { open };
+}
+
+function describeBudget(info) {
+  const usd = (v) => (typeof v === 'number' ? `${v.toFixed(2)} $` : '–');
+  const per = { daily: 'pro Tag', weekly: 'pro Woche', monthly: 'pro Monat' }[info.resetInterval] || '';
+  if (info.limitUsd == null) {
+    return `Verbindung klappt. Achtung: Für diesen Key ist kein Budget gesetzt. Diesen Monat verbraucht: ${usd(info.usageMonthly)}.`;
+  }
+  const reset = info.resetsAt ? ` Zurückgesetzt am ${new Date(info.resetsAt).toLocaleDateString('de-DE')}.` : '';
+  return `Verbindung klappt. Budget ${usd(info.limitUsd)} ${per}, noch übrig: ${usd(info.remainingUsd)}.${reset}`;
+}

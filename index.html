@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; connect-src https://openrouter.ai; img-src 'self' blob: data:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Kinder-KI</title>
+  <link rel="icon" href="assets/icons/app.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <a class="skip-link" href="#composer-input">Zum Eingabefeld springen</a>
+
+  <div class="app" id="app">
+    <aside class="sidebar" id="sidebar" aria-label="Meine Chats">
+      <button type="button" class="btn btn-primary btn-block" id="new-chat">
+        <span aria-hidden="true">＋</span> Neuer Chat
+      </button>
+      <nav class="chat-list-wrap" aria-label="Bisherige Chats">
+        <ul class="chat-list" id="chat-list"></ul>
+        <p class="chat-list-empty" id="chat-list-empty">Noch keine Chats.</p>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="hint" id="backup-hint" hidden>
+          <p>Tipp: Sichere deine Chats ab und zu. Wenn der Browser aufgeräumt wird, sind sie sonst weg.</p>
+          <button type="button" class="btn btn-small" id="backup-hint-ok">Okay</button>
+        </div>
+        <button type="button" class="btn btn-ghost btn-block" id="export-chats">Meine Chats sichern</button>
+      </div>
+    </aside>
+
+    <div class="main" id="main">
+      <header class="topbar">
+        <button type="button" class="icon-btn" id="toggle-sidebar" aria-controls="sidebar" aria-expanded="true" aria-label="Chat-Liste ein- oder ausblenden"></button>
+        <div class="topbar-title" id="mode-label" aria-live="polite"></div>
+        <button type="button" class="icon-btn" id="open-parents" aria-label="Eltern-Einstellungen"></button>
+      </header>
+
+      <main class="chat" id="chat" tabindex="-1"></main>
+
+      <form class="composer" id="composer" hidden autocomplete="off">
+        <p class="composer-msg" id="composer-msg" role="status" aria-live="polite"></p>
+        <ul class="previews" id="previews" aria-label="Angehängte Fotos"></ul>
+        <div class="composer-row">
+          <input type="file" id="file-input" multiple hidden>
+          <button type="button" class="icon-btn composer-photo" id="photo-btn" aria-label="Foto anhängen"></button>
+          <label class="visually-hidden" for="composer-input">Deine Nachricht</label>
+          <textarea id="composer-input" rows="1" placeholder="Schreib hier deine Frage…" enterkeyhint="send"></textarea>
+          <button type="submit" class="icon-btn composer-send" id="send-btn" aria-label="Senden"></button>
+        </div>
+        <p class="composer-help">Enter = senden · Shift + Enter = neue Zeile</p>
+      </form>
+      <div class="drop-overlay" id="drop-overlay" hidden><p>Foto hier loslassen</p></div>
+    </div>
+  </div>
+
+  <dialog class="dialog" id="confirm-dialog" aria-labelledby="confirm-text">
+    <p id="confirm-text"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn btn-ghost" id="confirm-cancel">Abbrechen</button>
+      <button type="button" class="btn btn-danger" id="confirm-ok">Ja</button>
+    </div>
+  </dialog>
+
+  <dialog class="dialog dialog-wide" id="parents-dialog" aria-labelledby="parents-title">
+    <div class="dialog-head">
+      <h2 id="parents-title">Eltern-Bereich</h2>
+      <button type="button" class="icon-btn" id="parents-close" aria-label="Schließen"></button>
+    </div>
+    <div id="parents-body"></div>
+  </dialog>
+
+  <noscript><p class="noscript">Diese App braucht JavaScript.</p></noscript>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

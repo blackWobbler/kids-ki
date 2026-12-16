@@ -1,0 +1,462 @@
+// Browser-Tests für die Kernmodule. Öffnen über einen lokalen Server:
+//   python3 -m http.server 8000   ->  http://localhost:8000/tests/
+// Es werden keine echten API-Anfragen gestellt (fetch wird simuliert).
+
+import { renderBlocks } from '../js/markdown.js';
+import { SseParser, classifyError, streamChat, getKeyInfo, ApiError, buildHeaders } from '../js/api.js';
+import { buildRequestMessages, buildSystemPrompt, fillPlaceholders } from '../js/context.js';
+import * as settings from '../js/settings.js';
+import * as store from '../js/store.js';
+import { fitSize, compressImage, validateFile } from '../js/images.js';
+import { getMode, enabledModes, MODES } from '../js/modes.js';
+import { DEFAULT_PROMPTS } from '../js/prompts.js';
+import { TEXTS } from '../js/texts.js';
+import * as chatService from '../js/chat-service.js';
+
+const tests = [];
+const test = (name, fn) => tests.push({ name, fn });
+
+function assert(cond, msg = 'Bedingung nicht erfüllt') {
+  if (!cond) throw new Error(msg);
+}
+function eq(a, b, msg = '') {
+  const A = JSON.stringify(a);
+  const B = JSON.stringify(b);
+  if (A !== B) throw new Error(`${msg}\n  erwartet: ${B}\n  erhalten: ${A}`);
+}
+function html(md) {
+  const d = document.createElement('div');
+  d.appendChild(renderBlocks(md));
+  return d.innerHTML;
+}
+
+// In-Memory-Storage statt localStorage
+function memStorage() {
+  const m = new Map();
+  return {
+    getItem: (k) => (m.has(k) ? m.get(k) : null),
+    setItem: (k, v) => m.set(k, String(v)),
+    removeItem: (k) => m.delete(k),
+    key: (i) => [...m.keys()][i] ?? null,
+    get length() {
+      return m.size;
+    },
+  };
+}
+
+// Simulierte fetch-Antwort mit SSE-Stream in beliebigen Stücken
+function sseResponse(chunks, { status = 200, delayMs = 0 } = {}) {
+  const enc = new TextEncoder();
+  return (url, init) => {
+    const body = new ReadableStream({
+      async start(ctrl) {
+        for (const c of chunks) {
+          if (init && init.signal && init.signal.aborted) break;
+          if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
+          if (init && init.signal && init.signal.aborted) {
+            ctrl.error(new DOMException('Aborted', 'AbortError'));
+            return;
+          }
+          ctrl.enqueue(enc.encode(c));
+        }
+        ctrl.close();
+      },
+    });
+    // Eigenes Response-Objekt: Fehler im Stream (Abbruch) sollen wie bei
+    // echtem fetch direkt beim Leser ankommen.
+    return Promise.resolve({ ok: status >= 200 && status < 300, status, statusText: '', body, json: async () => ({}) });
+  };
+}
+function jsonResponse(obj, status) {
+  return () => Promise.resolve(new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json' } }));
+}
+const chunk = (content, extra = {}) =>
+  'data: ' + JSON.stringify({ model: 'test/model', choices: [{ index: 0, delta: { content }, ...extra }] }) + '\n\n';
+
+// ---------------- Markdown ----------------
+
+test('Markdown: fett, kursiv, Code, durchgestrichen', () => {
+  eq(html('a **b** *c* `d` ~~e~~'), '<p>a <strong>b</strong> <em>c</em> <code>d</code> <del>e</del></p>');
+});
+
+test('Markdown: HTML wird nie interpretiert (XSS)', () => {
+  const out = html('<img src=x onerror=alert(1)> **<script>alert(1)</script>**');
+  assert(!out.includes('<img'), 'img-Tag erzeugt');
+  assert(!out.includes('<script'), 'script-Tag erzeugt');
+  assert(out.includes('&lt;img'), 'nicht escaped');
+});
+
+test('Markdown: javascript:-Links werden nicht verlinkt', () => {
+  const out = html('[klick](javascript:alert(1)) [ok](https://example.org)');
+  assert(!out.includes('javascript:'), out);
+  assert(out.includes('href="https://example.org"'), out);
+  assert(out.includes('rel="noopener noreferrer"'), out);
+});
+
+test('Markdown: Listen, auch verschachtelt und nummeriert', () => {
+  eq(html('- a\n- b\n  - c\n- d'), '<ul><li>a</li><li>b<ul><li>c</li></ul></li><li>d</li></ul>');
+  eq(html('1. x\n2. y'), '<ol><li>x</li><li>y</li></ol>');
+  eq(html('3. x\n4. y'), '<ol start="3"><li>x</li><li>y</li></ol>');
+});
+
+test('Markdown: Absatz mit Zeilenumbruch, Überschrift, Zitat, Linie', () => {
+  eq(html('Zeile 1\nZeile 2\n\n# Titel\n> Zitat\n\n---'), '<p>Zeile 1<br>Zeile 2</p><h3>Titel</h3><blockquote><p>Zitat</p></blockquote><hr>');
+});
+
+test('Markdown: Codeblock (auch unvollständig beim Streamen)', () => {
+  eq(html('```js\nlet a = "<b>";\n```'), '<pre><code data-lang="js">let a = "&lt;b&gt;";</code></pre>');
+  eq(html('```\nhalb'), '<pre><code>halb</code></pre>');
+});
+
+test('Markdown: Tabelle', () => {
+  eq(
+    html('| A | B |\n|---|---|\n| 1 | **2** |'),
+    '<div class="md-table"><table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1</td><td><strong>2</strong></td></tr></tbody></table></div>',
+  );
+});
+
+test('Markdown: Mathe mit Sternchen bleibt lesbar', () => {
+  eq(html('2 * 3 * 4 = 24'), '<p>2 * 3 * 4 = 24</p>');
+  eq(html('snake_case_name'), '<p>snake_case_name</p>');
+});
+
+// ---------------- SSE & API ----------------
+
+test('SSE: Kommentare, Teilstücke, CRLF, mehrzeilige Daten', () => {
+  const p = new SseParser();
+  let ev = [];
+  ev = ev.concat(p.feed(': OPENROUTER PROCESSING\n\nda'));
+  ev = ev.concat(p.feed('ta: {"a":1}\r'));
+  ev = ev.concat(p.feed('\n\r\ndata: x\ndata: y\n\n'));
+  ev = ev.concat(p.feed('data: [DONE]'));
+  ev = ev.concat(p.flush());
+  eq(ev, ['{"a":1}', 'x\ny', '[DONE]']);
+});
+
+test('Fehler-Mapping nach OpenRouter-Doku', () => {
+  eq(classifyError(401, { message: 'User not found.' }), 'auth');
+  eq(classifyError(402, {}), 'credits');
+  eq(classifyError(403, { message: 'Budget limit exceeded (weekly limit).', metadata: { limit_source: 'openrouter_guardrail_budget' } }), 'budget');
+  eq(classifyError(403, { metadata: { limit_source: 'openrouter_key_limit' } }), 'budget');
+  eq(classifyError(403, { message: 'Request blocked', metadata: { reasons: ['x'] } }), 'blocked');
+  eq(classifyError(429, {}), 'busy');
+  eq(classifyError(502, {}), 'unavailable');
+  eq(classifyError(503, {}), 'unavailable');
+  eq(classifyError(400, { metadata: { error_type: 'context_length_exceeded' } }), 'tooLong');
+  eq(classifyError(400, { metadata: { error_type: 'invalid_image' } }), 'image');
+  eq(classifyError(404, {}), 'config');
+  eq(new ApiError('budget').userMessage, TEXTS.errors.budget);
+  eq(new ApiError('config').userMessage, TEXTS.errors.auth);
+});
+
+test('Header: Attribution, App versteckt, Key', () => {
+  const h = buildHeaders('sk-test');
+  eq(h.Authorization, 'Bearer sk-test');
+  eq(h['X-OpenRouter-Title'], 'Kinder-KI');
+  eq(h['X-OpenRouter-App-Visibility'], 'hidden');
+  assert(h['HTTP-Referer'].startsWith('http'), h['HTTP-Referer']);
+});
+
+test('Streaming: Text wird zusammengesetzt, Kommentare ignoriert', async () => {
+  const deltas = [];
+  let sentBody = null;
+  const fetchImpl = (url, init) => {
+    sentBody = JSON.parse(init.body);
+    return sseResponse([': OPENROUTER PROCESSING\n\n', chunk('Hal'), chunk('lo ') + chunk('Welt'), chunk('', { finish_reason: 'stop' }), 'data: [DONE]\n\n'])(url, init);
+  };
+  const r = await streamChat({ apiKey: 'k', model: 'openrouter/auto', messages: [], maxTokens: 50, onDelta: (d) => deltas.push(d), fetchImpl });
+  eq(r.text, 'Hallo Welt');
+  eq(r.finishReason, 'stop');
+  eq(r.aborted, false);
+  eq(deltas, ['Hal', 'lo ', 'Welt']);
+  eq(sentBody.stream, true);
+  eq(sentBody.max_tokens, 50);
+});
+
+test('Streaming: HTTP-Fehler wird zu ApiError', async () => {
+  try {
+    await streamChat({ apiKey: 'k', model: 'm', messages: [], maxTokens: 5, fetchImpl: jsonResponse({ error: { code: 401, message: 'User not found.' } }, 401) });
+    throw new Error('kein Fehler');
+  } catch (e) {
+    assert(e instanceof ApiError, String(e));
+    eq(e.kind, 'auth');
+  }
+});
+
+test('Streaming: Fehler mitten im Stream behält Teiltext', async () => {
+  const errChunk = 'data: ' + JSON.stringify({ error: { code: 403, message: 'flagged', metadata: { error_type: 'content_policy_violation' } }, choices: [{ delta: { content: '' }, finish_reason: 'error' }] }) + '\n\n';
+  try {
+    await streamChat({ apiKey: 'k', model: 'm', messages: [], maxTokens: 5, fetchImpl: sseResponse([chunk('Teil'), errChunk]) });
+    throw new Error('kein Fehler');
+  } catch (e) {
+    eq(e.kind, 'blocked');
+    eq(e.partialText, 'Teil');
+  }
+});
+
+test('Streaming: Abbruch liefert Teilantwort', async () => {
+  const ctrl = new AbortController();
+  const chunks = [chunk('A'), chunk('B'), chunk('C'), chunk('D')];
+  const p = streamChat({
+    apiKey: 'k', model: 'm', messages: [], maxTokens: 5, signal: ctrl.signal,
+    fetchImpl: sseResponse(chunks, { delayMs: 30 }),
+    onDelta: (_d, full) => { if (full === 'AB') ctrl.abort(); },
+  });
+  const r = await p;
+  eq(r.aborted, true);
+  eq(r.text, 'AB');
+});
+
+test('Streaming: offline', async () => {
+  try {
+    await streamChat({ apiKey: 'k', model: 'm', messages: [], maxTokens: 5, fetchImpl: () => Promise.reject(new TypeError('Failed to fetch')) });
+    throw new Error('kein Fehler');
+  } catch (e) {
+    eq(e.kind, 'offline');
+  }
+});
+
+test('Key-Info: Budget aus effective_budget', async () => {
+  const info = await getKeyInfo('k', {
+    fetchImpl: jsonResponse({ data: { label: 'x', limit: 5, limit_remaining: 4, limit_reset: 'monthly', usage_monthly: 1, effective_budget: { limit_usd: 3, remaining_usd: 2.5, reset_interval: 'weekly', resets_at: '2026-12-21T00:00:00.000Z' } } }, 200),
+  });
+  eq([info.limitUsd, info.remainingUsd, info.resetInterval], [3, 2.5, 'weekly']);
+});
+
+// ---------------- Kontext ----------------
+
+const profile = { name: 'Mia', ageGroup: 'kind', age: 10 };
+const limits = { contextMessages: 12, imageTurns: 2, maxTokens: 100 };
+const getPromptDefault = (k) => DEFAULT_PROMPTS[k] || '';
+const msg = (role, text, extra = {}) => ({ role, status: 'done', parts: text == null ? [] : [{ type: 'text', text }], ...extra });
+
+test('System-Prompt: Basis + Alter + Modus, Platzhalter ersetzt', () => {
+  const sp = buildSystemPrompt({ getPrompt: getPromptDefault, profile, mode: getMode('homework') });
+  assert(sp.includes('Mia, 10 Jahre'), sp.slice(0, 80));
+  assert(sp.includes('Modus: Hausaufgaben-Hilfe'));
+  assert(!sp.includes('{name}'));
+  eq(fillPlaceholders('{name}/{alter}', { name: '', age: 14 }), 'du/14');
+});
+
+test('Kontext: Limit, Start mit Kind, Fehler ausgelassen', async () => {
+  const messages = [msg('user', 'u1'), msg('assistant', 'a1'), msg('user', 'u2'), msg('assistant', 'kaputt', { status: 'error' }), msg('assistant', 'a2'), msg('user', 'u3')];
+  const r = await buildRequestMessages({ messages, mode: getMode('chat'), profile, limits: { ...limits, contextMessages: 4 }, getPrompt: getPromptDefault, resolveImage: async () => null });
+  eq(r.messages.slice(1).map((m) => m.content), ['u2', 'a2', 'u3']);
+  eq(r.messages[0].role, 'system');
+});
+
+test('Kontext: Fotos nur in den letzten Runden, danach Platzhalter', async () => {
+  const img = (t) => ({ role: 'user', status: 'done', parts: [{ type: 'text', text: t }, { type: 'image_in', blobId: 'b-' + t }] });
+  const messages = [img('alt'), msg('assistant', 'x'), msg('user', 'q2'), msg('assistant', 'y'), msg('user', 'q3'), msg('assistant', 'z'), img('neu')];
+  const r = await buildRequestMessages({ messages, mode: getMode('homework'), profile, limits, getPrompt: getPromptDefault, resolveImage: async (id) => 'data:image/jpeg;base64,' + id });
+  const first = r.messages[1];
+  const last = r.messages[r.messages.length - 1];
+  eq(first.content, 'alt\n' + TEXTS.imageContextPlaceholder, 'altes Foto');
+  eq(last.content[0], { type: 'text', text: 'neu' });
+  eq(last.content[1], { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,b-neu' } });
+  eq(r.hasImage, true);
+});
+
+test('Kontext: Modus ohne Foto-Fähigkeit schickt keine Bilder', async () => {
+  const messages = [{ role: 'user', status: 'done', parts: [{ type: 'text', text: 'hi' }, { type: 'image_in', blobId: 'b' }] }];
+  const r = await buildRequestMessages({ messages, mode: getMode('writing'), profile, limits, getPrompt: getPromptDefault, resolveImage: async () => 'data:x' });
+  eq(r.hasImage, false);
+});
+
+// ---------------- Modi ----------------
+
+test('Modi: drei aktiv, Malen vorbereitet', () => {
+  eq(enabledModes().map((m) => m.id), ['homework', 'writing', 'chat']);
+  const paint = getMode('paint');
+  eq([paint.enabled, paint.transport, paint.capabilities.imageOut], [false, 'image', true]);
+  for (const m of MODES) assert(DEFAULT_PROMPTS[m.promptKey], 'Prompt fehlt: ' + m.promptKey);
+});
+
+// ---------------- Einstellungen & PIN ----------------
+
+test('Einstellungen: Defaults, Teil-Update, Limits begrenzt', () => {
+  settings._setStorage(memStorage());
+  const s = settings.getSettings();
+  eq(s.models.chat, 'openrouter/auto');
+  assert(!settings.isConfigured());
+  settings.updateSettings({ apiKey: '  sk-1 ', profile: { name: 'Mia' }, limits: { maxTokens: 999999 } });
+  const s2 = settings.getSettings();
+  eq(s2.apiKey, 'sk-1');
+  eq(s2.profile.ageGroup, 'kind');
+  eq(s2.limits.maxTokens, 8000);
+  eq(s2.limits.contextMessages, 12);
+});
+
+test('Prompts: eigene Version und Zurücksetzen', () => {
+  settings._setStorage(memStorage());
+  eq(settings.getPrompt('mode.chat'), DEFAULT_PROMPTS['mode.chat']);
+  settings.setPrompt('mode.chat', 'Eigen');
+  eq(settings.getPrompt('mode.chat'), 'Eigen');
+  assert(settings.isPromptCustomized('mode.chat'));
+  settings.resetPrompt('mode.chat');
+  eq(settings.getPrompt('mode.chat'), DEFAULT_PROMPTS['mode.chat']);
+});
+
+test('PIN: setzen, prüfen, Sperre nach 5 Fehlversuchen', async () => {
+  const st = memStorage();
+  settings._setStorage(st);
+  assert(!settings.isPinSet());
+  let threw = false;
+  try { await settings.setPin('12'); } catch { threw = true; }
+  assert(threw, 'zu kurze PIN akzeptiert');
+  await settings.setPin('4711');
+  assert(settings.isPinSet());
+  const raw = st.getItem('kki.pin');
+  assert(!raw.includes('4711'), 'PIN im Klartext gespeichert');
+  eq((await settings.verifyPin('4711')).ok, true);
+  const t0 = 1_000_000;
+  for (let i = 0; i < 4; i++) eq((await settings.verifyPin('0000', t0)).ok, false);
+  const fifth = await settings.verifyPin('0000', t0);
+  assert(fifth.lockedMs > 0, 'keine Sperre');
+  eq((await settings.verifyPin('4711', t0 + 1000)).ok, false, 'während Sperre');
+  eq((await settings.verifyPin('4711', t0 + 61000)).ok, true, 'nach Sperre');
+  settings.updateSettings({ apiKey: 'k', profile: { name: 'Mia' } });
+  assert(settings.isConfigured());
+  settings.clearSettings();
+  assert(!settings.isPinSet());
+});
+
+// ---------------- Store ----------------
+
+test('Store: Chat anlegen, Nachrichten, Reihenfolge, Titel', async () => {
+  await store.clearAll();
+  const c = await store.createChat({ modeId: 'chat' });
+  const m1 = await store.addMessage(c.id, { role: 'user', parts: [{ type: 'text', text: 'Hallo' }] });
+  await store.addMessage(c.id, { role: 'assistant', parts: [{ type: 'text', text: 'Hi' }] });
+  const msgs = await store.getMessages(c.id);
+  eq(msgs.map((m) => m.parts[0].text), ['Hallo', 'Hi']);
+  const chat = await store.getChat(c.id);
+  assert(chat.updatedAt >= m1.createdAt);
+  eq(store.titleFromText('Warum ist der Himmel blau? Und das Meer?'), 'Warum ist der Himmel blau?');
+  eq(store.titleFromText('Ein sehr sehr langer Satz ohne Punkt der einfach immer weiter geht'), 'Ein sehr sehr langer Satz ohne Punkt…');
+});
+
+test('Store: Löschen entfernt Nachrichten und Bilder', async () => {
+  await store.clearAll();
+  const c = await store.createChat({ modeId: 'homework' });
+  const blobId = await store.putBlob(new Blob(['x'], { type: 'image/jpeg' }));
+  await store.addMessage(c.id, { role: 'user', parts: [{ type: 'image_in', blobId }] });
+  assert(await store.getBlob(blobId));
+  await store.deleteChat(c.id);
+  eq((await store.getMessages(c.id)).length, 0);
+  eq(await store.getBlob(blobId), null);
+  eq((await store.listChats()).length, 0);
+});
+
+test('Store: hängende Streams werden repariert, Export enthält Bilder', async () => {
+  await store.clearAll();
+  const c = await store.createChat({ modeId: 'chat' });
+  const blobId = await store.putBlob(new Blob(['abc'], { type: 'image/jpeg' }));
+  await store.addMessage(c.id, { role: 'user', parts: [{ type: 'image_in', blobId }] });
+  await store.addMessage(c.id, { role: 'assistant', parts: [{ type: 'text', text: 'hal' }], status: 'streaming' });
+  eq(await store.repairInterrupted(), 1);
+  const msgs = await store.getMessages(c.id);
+  eq(msgs[1].status, 'aborted');
+  const ex = await store.exportAll();
+  eq(ex.chats.length, 1);
+  assert(ex.chats[0].messages[0].parts[0].dataUrl.startsWith('data:image/jpeg;base64,'));
+  await store.clearAll();
+});
+
+// ---------------- Ablauf (chat-service) ----------------
+
+test('Ablauf: Nachricht senden, streamen, speichern, Titel setzen', async () => {
+  settings._setStorage(memStorage());
+  settings.updateSettings({ apiKey: 'sk-test', profile: { name: 'Mia', ageGroup: 'kind', age: 10 }, models: { vision: 'vision/model' } });
+  await store.clearAll();
+  const realFetch = globalThis.fetch;
+  let sent = null;
+  globalThis.fetch = (url, init) => {
+    sent = JSON.parse(init.body);
+    return sseResponse([chunk('Was hast du '), chunk('schon versucht?', { finish_reason: 'stop' }), 'data: [DONE]\n\n'])(url, init);
+  };
+  try {
+    const chat = await chatService.startChat('homework');
+    const events = [];
+    const img = new Blob(['x'], { type: 'image/jpeg' });
+    const run = chatService.sendMessage({ chat, text: 'Wie rechne ich 3/4 + 1/8? Bitte hilf mir.', images: [img], onUpdate: (e) => events.push(e.type) });
+    const reply = await run.done;
+    eq(reply.status, 'done');
+    eq(reply.parts[0].text, 'Was hast du schon versucht?');
+    eq(sent.model, 'vision/model', 'Foto -> Vision-Modell');
+    eq(sent.messages[0].role, 'system');
+    eq(sent.messages[1].content[1].type, 'image_url');
+    assert(events[0] === 'user' && events[1] === 'start' && events.includes('delta') && events[events.length - 1] === 'end', events.join());
+    const msgs = await store.getMessages(chat.id);
+    eq(msgs.map((m) => m.role), ['user', 'assistant']);
+    eq((await store.getChat(chat.id)).title, 'Wie rechne ich 3/4 + 1/8?');
+    eq(chatService.noteFor(reply), '');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('Ablauf: Budget erreicht -> Fehlernachricht, Diagnose ohne Key', async () => {
+  settings._setStorage(memStorage());
+  settings.updateSettings({ apiKey: 'sk-geheim', profile: { name: 'Leo', ageGroup: 'teen', age: 14 } });
+  await store.clearAll();
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = jsonResponse({ error: { code: 403, message: 'Budget limit exceeded (monthly limit).', metadata: { limit_source: 'openrouter_guardrail_budget' } } }, 403);
+  try {
+    const chat = await chatService.startChat('chat');
+    const reply = await chatService.sendMessage({ chat, text: 'Hallo' }).done;
+    eq(reply.status, 'error');
+    eq(chatService.noteFor(reply), TEXTS.errors.budget);
+    const diag = settings.getLastError();
+    eq(diag.kind, 'budget');
+    assert(!JSON.stringify(diag).includes('sk-geheim'), 'Key in Diagnose');
+  } finally {
+    globalThis.fetch = realFetch;
+    await store.clearAll();
+  }
+});
+
+// ---------------- Bilder ----------------
+
+test('Bilder: Größe, Validierung, Komprimierung', async () => {
+  eq(fitSize(4000, 3000), { width: 1280, height: 960 });
+  eq(fitSize(800, 600), { width: 800, height: 600 });
+  eq(validateFile({ type: 'application/pdf', size: 1 }), 'notAnImage');
+  eq(validateFile({ type: 'image/png', size: 1e9 }), 'tooBig');
+  eq(validateFile({ type: 'image/png', size: 100 }), null);
+
+  const cv = document.createElement('canvas');
+  cv.width = 3000;
+  cv.height = 1500;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#3a7';
+  ctx.fillRect(0, 0, 3000, 1500);
+  const png = await new Promise((r) => cv.toBlob(r, 'image/png'));
+  const out = await compressImage(png);
+  eq([out.width, out.height, out.blob.type], [1280, 640, 'image/jpeg']);
+
+  let code = null;
+  try { await compressImage(new Blob(['kein bild'], { type: 'image/png' })); } catch (e) { code = e.code; }
+  eq(code, 'unreadable');
+});
+
+// ---------------- Runner ----------------
+
+const list = document.getElementById('results');
+let failed = 0;
+for (const t of tests) {
+  const li = document.createElement('li');
+  try {
+    await t.fn();
+    li.className = 'pass';
+    li.textContent = '✓ ' + t.name;
+  } catch (e) {
+    failed++;
+    li.className = 'fail';
+    li.textContent = '✗ ' + t.name + '\n' + (e && e.stack ? e.stack : e);
+  }
+  list.appendChild(li);
+}
+const summary = `${tests.length - failed}/${tests.length} bestanden`;
+document.getElementById('summary').textContent = summary;
+document.title = (failed ? 'FAIL ' : 'PASS ') + summary;

@@ -1,0 +1,44 @@
+// Zentrale Konstanten und Standardwerte. Keine Logik, keine Seiteneffekte.
+
+export const APP = Object.freeze({
+  name: 'Kinder-KI',
+  storagePrefix: 'kki.',
+  dbName: 'kinder-ki',
+  dbVersion: 1,
+  apiBase: 'https://openrouter.ai/api/v1',
+  settingsVersion: 1,
+});
+
+// Modell-Slugs. Welche Modelle tatsächlich erlaubt sind, steuert die
+// Guardrail-Allowlist bei OpenRouter, nicht diese Datei.
+export const DEFAULT_MODELS = Object.freeze({
+  chat: 'openrouter/auto',
+  // auto wählte im Live-Test für Fotos ein billiges Modell mit Lesefehlern bei Handschrift.
+  vision: 'openai/gpt-6.2-sol',
+  image: '', // Version 2
+});
+
+export const DEFAULT_LIMITS = Object.freeze({
+  contextMessages: 12, // so viele letzte Nachrichten gehen an die KI
+  imageTurns: 2, // Fotos werden noch so viele Folgeanfragen mitgeschickt
+  maxTokens: 1600, // maximale Antwortlänge (inkl. Puffer für Modelle, die kurz nachdenken)
+});
+
+export const IMAGE = Object.freeze({
+  maxEdge: 1280,
+  quality: 0.8,
+  mime: 'image/jpeg',
+  maxInputBytes: 25 * 1024 * 1024, // größere Dateien gar nicht erst laden
+});
+
+export const PIN = Object.freeze({
+  pattern: /^\d{4,6}$/,
+  maxAttempts: 5,
+  lockMs: 60 * 1000,
+  iterations: 100000, // PBKDF2-SHA-256
+});
+
+export const AGE_GROUPS = Object.freeze({
+  kind: { label: 'Kind (ca. 8–11 Jahre)', defaultAge: 10 },
+  teen: { label: 'Jugendlich (ca. 12–15 Jahre)', defaultAge: 14 },
+});
