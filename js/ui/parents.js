@@ -13,6 +13,8 @@ const PROMPT_LABELS = {
   base: 'Basis (gilt für alle Modi, enthält die Sicherheitsregeln)',
   'age.kind': 'Altersstufe: Kind',
   'age.teen': 'Altersstufe: Jugendlich',
+  'paint.kind': 'Malen: Stil und Grenzen für Kinder',
+  'paint.teen': 'Malen: Stil und Grenzen für Jugendliche',
 };
 
 export function createParents({ onChanged }) {
@@ -186,7 +188,9 @@ export function createParents({ onChanged }) {
     const lPics = h('input', { type: 'number', min: '0', max: '100', value: String(s.limits.imagesPerDay) });
 
     // Prompts
-    const promptKeys = ['base', 'age.kind', 'age.teen', ...MODES.filter((m) => m.enabled).map((m) => m.promptKey)];
+    const modeKeys = MODES.filter((m) => m.enabled).map((m) => m.promptKey);
+    const paintKeys = MODES.some((m) => m.enabled && m.capabilities.imageOut) ? ['paint.kind', 'paint.teen'] : [];
+    const promptKeys = ['base', 'age.kind', 'age.teen', ...modeKeys, ...paintKeys];
     const promptAreas = new Map();
     const promptBlocks = promptKeys.map((k) => {
       const mode = MODES.find((m) => m.promptKey === k);

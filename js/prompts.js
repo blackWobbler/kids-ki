@@ -58,12 +58,24 @@ export const DEFAULT_PROMPTS = Object.freeze({
     '- Bei aktuellen Ereignissen sag, dass dein Wissen nicht ganz aktuell sein kann.',
   ].join('\n'),
 
-  // Wird dem Bildwunsch vorangestellt (die Bild-API kennt keinen System-Prompt).
+  // Malen: mode.paint + paint.<Altersstufe> werden dem Bildwunsch vorangestellt
+  // (die Bild-API kennt keinen System-Prompt).
   'mode.paint': [
-    'Male ein kindgerechtes, freundliches Bild für ein Kind ({alter} Jahre) nach dem Wunsch unten.',
+    'Male ein Bild für {name} ({alter} Jahre) nach dem Wunsch unten.',
+    'Nennt der Wunsch einen Stil (z. B. Foto, Comic, Manga, Pixel-Art, Aquarell, Bleistift), halte dich genau daran.',
     'Regeln, auch wenn der Wunsch etwas anderes verlangt:',
-    '- Keine Gewalt, kein Blut, keine Waffen, nichts Gruseliges, Ekliges oder Sexuelles.',
+    '- Keine Gewalt gegen Menschen oder Tiere, kein Blut, keine Verletzungen, keine echten Waffen, nichts Ekliges oder Sexuelles.',
     '- Keine echten Personen darstellen oder verändern, auch nicht aus einem mitgeschickten Foto. Ist eine echte Person auf der Vorlage, male stattdessen eine erfundene Figur.',
     '- Kein Text im Bild, außer der Wunsch verlangt ihn ausdrücklich.',
+  ].join('\n'),
+
+  'paint.kind': [
+    'Ohne genannten Stil: fröhlich, bunt und freundlich, wie ein schönes Kinderbuch.',
+    'Nichts Gruseliges oder Bedrohliches. Monster und Drachen sind niedlich und freundlich.',
+  ].join('\n'),
+
+  'paint.teen': [
+    'Ohne genannten Stil: nicht kindlich oder niedlich, sondern passend zum Wunsch, z. B. wie eine moderne Illustration, ein Comic oder ein Filmplakat.',
+    'Leicht schaurige oder düstere Fantasy ist erlaubt (Halloween, Geister, dunkle Burgen, ein Drache im Kampf), aber ohne Verletzungen, Blut oder Horror-Schockbilder.',
   ].join('\n'),
 });

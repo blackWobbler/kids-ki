@@ -285,7 +285,7 @@ try {
 
   await step('Chat umbenennen, Name bleibt nach Neuladen', async () => {
     await menuOf('Wie rechne ich 3/4 + 1/8?', 'Umbenennen');
-    await waitFor('document.getElementById("text-dialog").open');
+    await waitFor('document.getElementById("text-dialog").open').catch(async (e) => { throw new Error('1. Umbenennen: ' + e.message + ' | menu open=' + (await evaluate('return document.getElementById("chat-menu").matches(":popover-open")'))); });
     if ((await evaluate('return document.getElementById("text-input").value')) !== 'Wie rechne ich 3/4 + 1/8?') throw new Error('Vorbelegung');
     await type('#text-input', '  Bruchrechnen  ');
     await click('#text-ok');
@@ -293,7 +293,7 @@ try {
     await waitFor('document.querySelector(".chat-item-title").textContent === "Bruchrechnen"');
     // Abbrechen ändert nichts
     await menuOf('Bruchrechnen', 'Umbenennen');
-    await waitFor('document.getElementById("text-dialog").open');
+    await waitFor('document.getElementById("text-dialog").open').catch(async (e) => { throw new Error('2. Umbenennen: ' + e.message + ' | menu open=' + (await evaluate('return document.getElementById("chat-menu").matches(":popover-open")'))); });
     await type('#text-input', 'Quatsch');
     await click('#text-cancel');
     await load();

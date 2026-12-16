@@ -181,7 +181,11 @@ async function paint({ settings, mode, history, userMsg, clean, signal, finish }
     : uploaded.length
       ? '\nNutze das mitgeschickte Bild als Vorlage.'
       : '\nÄndere das mitgeschickte Bild so, wie es der Wunsch sagt. Behalte alles andere bei.';
-  const prompt = `${fillPlaceholders(getPrompt(mode.promptKey), settings.profile).trim()}\n\nWunsch von ${name}: ${wish}${how}`;
+  const rules = [getPrompt(mode.promptKey), getPrompt('paint.' + settings.profile.ageGroup)]
+    .map((t) => fillPlaceholders(t, settings.profile).trim())
+    .filter(Boolean)
+    .join('\n');
+  const prompt = `${rules}\n\nWunsch von ${name}: ${wish}${how}`;
   try {
     const res = await generateImage({ apiKey: settings.apiKey, model, prompt, references, aspectRatio: aspectFromWish(clean, model), signal });
     if (res.aborted) return finish({ status: 'aborted', parts: [], meta: { model } });

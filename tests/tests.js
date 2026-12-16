@@ -328,6 +328,7 @@ test('Malen: Bild speichern, Tageslimit, letztes Bild als Vorlage', async () => 
     eq(r1.parts[0].type, 'image_out');
     assert(await store.getBlob(r1.parts[0].blobId), 'Bild nicht gespeichert');
     assert(bodies[0].prompt.includes('Ein grüner Drache') && bodies[0].prompt.includes('Keine echten Personen'), bodies[0].prompt);
+    assert(bodies[0].prompt.includes('Kinderbuch') && !bodies[0].prompt.includes('Filmplakat'), 'Stil für Altersstufe kind');
     assert(!bodies[0].prompt.includes('{alter}') && bodies[0].prompt.includes('10 Jahre'), 'Platzhalter');
     eq(bodies[0].input_references, undefined, 'erstes Bild ohne Vorlage');
     eq(bodies[0].aspect_ratio, 'auto', 'MAI-Standard: Format wählt das Modell');
@@ -345,6 +346,27 @@ test('Malen: Bild speichern, Tageslimit, letztes Bild als Vorlage', async () => 
     eq(r3.status, 'error');
     eq(chatService.noteFor(r3), TEXTS.errors.imageLimit);
     eq(bodies.length, 2, 'nach dem Limit keine Anfrage mehr');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('Malen: Jugendliche bekommen eigenen Stil und gelockerte Grusel-Regel', async () => {
+  settings._setStorage(memStorage());
+  settings.updateSettings({ apiKey: 'sk-test', profile: { name: 'Lea', ageGroup: 'teen', age: 14 } });
+  await store.clearAll();
+  const realFetch = globalThis.fetch;
+  let body = null;
+  globalThis.fetch = (url, init) => {
+    body = JSON.parse(init.body);
+    return jsonResponse({ data: [{ b64_json: PNG_1PX, media_type: 'image/png' }] }, 200)();
+  };
+  try {
+    const chat = await chatService.startChat('paint');
+    await chatService.sendMessage({ chat, text: 'Eine Geisterburg' }).done;
+    assert(body.prompt.includes('Filmplakat') && body.prompt.includes('Halloween'), body.prompt);
+    assert(!body.prompt.includes('Kinderbuch'), 'kein Kinder-Stil');
+    assert(body.prompt.includes('Keine echten Personen'), 'Grundregeln bleiben');
   } finally {
     globalThis.fetch = realFetch;
   }
