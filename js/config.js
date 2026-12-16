@@ -15,13 +15,15 @@ export const DEFAULT_MODELS = Object.freeze({
   chat: 'openrouter/auto',
   // auto wählte im Live-Test für Fotos ein billiges Modell mit Lesefehlern bei Handschrift.
   vision: 'openai/gpt-6.2-sol',
-  image: '', // Version 2
+  // Über Google Vertex (erlaubter Anbieter), kann auch Vorlagen verändern. Ca. 3–4 Cent pro Bild.
+  image: 'google/gemini-nano-banana-3',
 });
 
 export const DEFAULT_LIMITS = Object.freeze({
   contextMessages: 12, // so viele letzte Nachrichten gehen an die KI
   imageTurns: 2, // Fotos werden noch so viele Folgeanfragen mitgeschickt
   maxTokens: 1600, // maximale Antwortlänge (inkl. Puffer für Modelle, die kurz nachdenken)
+  imagesPerDay: 10, // gemalte Bilder pro Kalendertag, 0 = Malen aus
 });
 
 export const IMAGE = Object.freeze({

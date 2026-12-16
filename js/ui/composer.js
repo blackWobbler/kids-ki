@@ -186,7 +186,12 @@ export function createComposer({ onSend, onStop }) {
     setMode(mode) {
       allowImages = Boolean(mode && mode.capabilities.imageIn);
       photoBtn.hidden = !allowImages;
-      input.placeholder = mode && mode.id === 'writing' ? 'Worüber wollen wir schreiben?' : 'Schreib hier deine Frage…';
+      input.placeholder =
+        mode && mode.capabilities.imageOut
+          ? TEXTS.paint.placeholder
+          : mode && mode.id === 'writing'
+            ? 'Worüber wollen wir schreiben?'
+            : 'Schreib hier deine Frage…';
       if (!allowImages && images.length) clear();
     },
     setBusy(b) {

@@ -1,7 +1,7 @@
 // Modus-Registry. Ein neuer Modus = ein neuer Eintrag + ein Prompt in prompts.js.
 //
 // transport: 'chat'  -> /chat/completions (Streaming)
-//            'image' -> /images (Version 2, noch nicht implementiert)
+//            'image' -> /images (kein Streaming, ein Bild pro Nachricht)
 // modelKey:  Schlüssel in settings.models, der für diesen Modus gilt.
 //            Enthält eine Nachricht ein Foto, nutzt der Chat-Transport
 //            automatisch settings.models.vision.
@@ -46,10 +46,11 @@ export const MODES = Object.freeze([
     description: 'Beschreib mir ein Bild, und ich male es.',
     icon: 'assets/icons/paint.svg',
     promptKey: 'mode.paint',
-    capabilities: Object.freeze({ textIn: true, imageIn: false, imageOut: true }),
+    // imageIn: eigene Zeichnung oder Foto als Vorlage
+    capabilities: Object.freeze({ textIn: true, imageIn: true, imageOut: true }),
     transport: 'image',
     modelKey: 'image',
-    enabled: false, // Version 2
+    enabled: true,
   }),
 ]);
 

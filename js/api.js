@@ -8,7 +8,7 @@ import { TEXTS } from './texts.js';
 /**
  * Fehlerart -> kindgerechter Text aus texts.js.
  * kind: auth | credits | budget | blocked | busy | unavailable | offline |
- *       tooLong | image | config | unknown
+ *       tooLong | image | imageBlocked | imageLimit | config | unknown
  */
 export class ApiError extends Error {
   constructor(kind, { status = 0, detail = '', partialText = '', metadata = null } = {}) {
@@ -59,6 +59,8 @@ export function classifyError(status, error) {
     case 401:
       return 'auth';
     case 402:
+      // Laufende Anfragen halten kurz Guthaben fest (v. a. bei Bildern): vorübergehend.
+      if (md.limit_source === 'openrouter_in_flight_budget') return 'busy';
       return 'credits';
     case 403:
       if (BUDGET_SOURCES.has(md.limit_source) || /budget limit exceeded/i.test(msg)) return 'budget';
@@ -293,4 +295,79 @@ export async function getKeyInfo(apiKey, { fetchImpl, signal } = {}) {
     usageMonthly: data.usage_monthly,
     raw: data,
   };
+}
+
+/**
+ * Malt ein Bild über die Image-API (kein Streaming, Abrechnung nur bei Erfolg).
+ * Referenz: https://openrouter.ai/docs/guides/overview/multimodal/image-generation
+ *
+ * @param {object} o
+ * @param {string} o.apiKey
+ * @param {string} o.model
+ * @param {string} o.prompt
+ * @param {string[]} [o.references] Vorlagen als Data-URLs
+ * @param {AbortSignal} [o.signal]
+ * @param {Function} [o.fetchImpl] nur für Tests
+ * @returns {Promise<{blob: Blob|null, aborted: boolean, cost: number|null, provider: string|null}>}
+ * @throws {ApiError}
+ */
+export async function generateImage({ apiKey, model, prompt, references = [], signal, fetchImpl }) {
+  const doFetch = fetchImpl || globalThis.fetch.bind(globalThis);
+  // Keine Größenangaben: Die Modelle wählen ihren Standard (Gemini: 1K), und
+  // nicht jedes Modell akzeptiert dieselben Felder.
+  const body = { model, prompt, n: 1 };
+  if (references.length) {
+    body.input_references = references.map((url) => ({ type: 'image_url', image_url: { url } }));
+  }
+  let res;
+  try {
+    res = await doFetch(APP.apiBase + '/images', {
+      method: 'POST',
+      headers: buildHeaders(apiKey),
+      body: JSON.stringify(body),
+      signal,
+    });
+  } catch (e) {
+    if (isAbort(e)) return { blob: null, aborted: true, cost: null, provider: null };
+    throw new ApiError('offline', { detail: String(e && e.message) });
+  }
+  if (!res.ok) {
+    const error = await readErrorBody(res);
+    const err = errorFrom(res.status, error);
+    // Abgelehnte Bildwünsche (Moderation) bekommen einen eigenen Text.
+    const msg = String((error && error.message) || '');
+    if (err.kind === 'blocked' || (res.status === 400 && /safety|policy|moderat|prohibit|blocked|inappropriate/i.test(msg))) {
+      err.kind = 'imageBlocked';
+    }
+    throw err;
+  }
+  let json;
+  try {
+    json = await res.json();
+  } catch (e) {
+    if (isAbort(e)) return { blob: null, aborted: true, cost: null, provider: null };
+    throw new ApiError('unavailable', { detail: 'Antwort nicht lesbar' });
+  }
+  const item = json && Array.isArray(json.data) ? json.data[0] : null;
+  const cost = json && json.usage && typeof json.usage.cost === 'number' ? json.usage.cost : null;
+  const provider = (res.headers && res.headers.get && res.headers.get('X-Provider-Name')) || null;
+  if (!item || (!item.b64_json && !item.url)) {
+    throw new ApiError('imageBlocked', { status: res.status, detail: 'Keine Bilddaten in der Antwort' });
+  }
+  let blob;
+  if (item.b64_json) {
+    blob = base64ToBlob(item.b64_json, item.media_type || 'image/png');
+  } else {
+    const r = await doFetch(item.url, { signal });
+    if (!r.ok) throw new ApiError('unavailable', { status: r.status, detail: 'Bild-Download fehlgeschlagen' });
+    blob = await r.blob();
+  }
+  return { blob, aborted: false, cost, provider };
+}
+
+function base64ToBlob(b64, mime) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
 }

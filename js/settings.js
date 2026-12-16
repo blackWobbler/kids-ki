@@ -11,6 +11,7 @@ const KEY_PIN = APP.storagePrefix + 'pin';
 const KEY_PIN_STATE = APP.storagePrefix + 'pinState';
 const KEY_LAST_ERROR = APP.storagePrefix + 'lastError';
 const KEY_FLAGS = APP.storagePrefix + 'flags';
+const KEY_IMAGE_COUNT = APP.storagePrefix + 'imageCount';
 
 let storage = globalThis.localStorage;
 
@@ -56,7 +57,8 @@ export function getSettings() {
     settingsVersion: APP.settingsVersion,
     profile: { ...d.profile, ...(saved.profile || {}) },
     apiKey: typeof saved.apiKey === 'string' ? saved.apiKey : '',
-    models: { ...d.models, ...(saved.models || {}) },
+    // Leere Einträge (z. B. Bild-Modell aus der Zeit vor dem Malen-Modus) -> Standard.
+    models: { ...d.models, ...Object.fromEntries(Object.entries(saved.models || {}).filter(([, v]) => typeof v === 'string' && v.trim())) },
     limits: { ...d.limits, ...(saved.limits || {}) },
     prompts: { ...(saved.prompts || {}) },
   };
@@ -87,6 +89,7 @@ function sanitizeLimits(l) {
     contextMessages: int(l.contextMessages, 2, 50, DEFAULT_LIMITS.contextMessages),
     imageTurns: int(l.imageTurns, 0, 10, DEFAULT_LIMITS.imageTurns),
     maxTokens: int(l.maxTokens, 100, 8000, DEFAULT_LIMITS.maxTokens),
+    imagesPerDay: int(l.imagesPerDay, 0, 100, DEFAULT_LIMITS.imagesPerDay),
   };
 }
 
@@ -208,6 +211,28 @@ export function setLastError(info) {
 
 export function getLastError() {
   return readJson(KEY_LAST_ERROR, null);
+}
+
+// ---------- Bilder pro Tag ----------
+
+function today() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Heute schon gemalte Bilder (Zähler setzt sich um Mitternacht zurück). */
+export function imagesUsedToday() {
+  const c = readJson(KEY_IMAGE_COUNT, null);
+  return c && c.date === today() ? Number(c.count) || 0 : 0;
+}
+
+export function countImage() {
+  writeJson(KEY_IMAGE_COUNT, { date: today(), count: imagesUsedToday() + 1 });
+}
+
+/** Wie viele Bilder heute noch erlaubt sind. */
+export function imagesLeftToday() {
+  return Math.max(0, getSettings().limits.imagesPerDay - imagesUsedToday());
 }
 
 export function getFlag(name) {

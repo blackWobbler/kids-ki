@@ -164,8 +164,9 @@ export async function deleteChat(id) {
 
 // ---------- Nachrichten ----------
 
-export async function addMessage(chatId, { role, parts, status = 'done' }) {
+export async function addMessage(chatId, { role, parts, status = 'done', meta }) {
   const msg = { id: newId(), chatId, role, parts: parts || [], status, createdAt: stamp() };
+  if (meta) msg.meta = meta;
   await tx(['messages', 'chats'], 'readwrite', (t) => {
     t.objectStore('messages').add(msg);
     const chats = t.objectStore('chats');

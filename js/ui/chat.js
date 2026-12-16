@@ -1,6 +1,6 @@
 // Hauptbereich: Begrüßung mit Modus-Kacheln oder Chatverlauf.
 
-import { h, icon, copyText, BlobUrls } from './dom.js';
+import { h, icon, copyText, BlobUrls, downloadBlob } from './dom.js';
 import { renderInto } from '../markdown.js';
 import { noteFor } from '../chat-service.js';
 import { getBlob } from '../store.js';
@@ -49,14 +49,19 @@ export function createChatView() {
     root.scrollTop = 0;
   }
 
+  let introNote = null;
+
   /** Chatverlauf anzeigen. mode wird für die Einleitung genutzt. */
-  function showChat({ mode, messages }) {
+  function showChat({ mode, messages, note = '' }) {
     blobUrls.clear();
     pending.clear();
     list = h('ol', { class: 'messages', role: 'log', 'aria-label': 'Chatverlauf' });
+    const extra = mode.capabilities.imageOut
+      ? [h('p', { class: 'chat-intro-hint' }, TEXTS.paint.costHint), (introNote = h('p', { class: 'chat-intro-hint chat-intro-left' }, note))]
+      : ((introNote = null), []);
     const intro = h('div', { class: 'chat-intro', dataset: { mode: mode.id } },
       h('img', { src: mode.icon, alt: '', width: 40, height: 40 }),
-      h('p', {}, mode.description),
+      h('div', { class: 'chat-intro-text' }, h('p', {}, mode.description), ...extra),
     );
     root.replaceChildren(intro, list);
     for (const m of messages) list.appendChild(renderMessage(m));
@@ -84,13 +89,21 @@ export function createChatView() {
         renderInto(md, text);
         bubble.appendChild(md);
       }
-      appendImages(bubble, msg); // Version 2: erzeugte Bilder (image_out)
-      if (msg.status === 'streaming' && !text) {
+      appendImages(bubble, msg); // auch gemalte Bilder (image_out)
+      if (msg.status === 'streaming' && msg.meta && msg.meta.painting) {
+        bubble.appendChild(
+          h('div', { class: 'painting' },
+            h('div', { class: 'typing', 'aria-hidden': 'true' }, h('span'), h('span'), h('span')),
+            h('span', {}, TEXTS.paint.painting),
+          ),
+        );
+      } else if (msg.status === 'streaming' && !text) {
         bubble.appendChild(h('div', { class: 'typing', 'aria-label': 'Die KI schreibt…' }, h('span'), h('span'), h('span')));
       }
       const note = noteFor(msg);
       if (note) bubble.appendChild(h('p', { class: 'msg-note' }, note));
       if (text && msg.status !== 'streaming') bubble.appendChild(copyButton(text));
+      for (const p of msg.parts) if (p.type === 'image_out') bubble.appendChild(saveButton(p.blobId, msg.createdAt));
     }
     li.setAttribute('aria-busy', msg.status === 'streaming' ? 'true' : 'false');
     li.replaceChildren(bubble);
@@ -101,7 +114,8 @@ export function createChatView() {
     if (!imgs.length) return;
     const wrap = h('div', { class: 'msg-images' });
     for (const p of imgs) {
-      const img = h('img', { class: 'msg-image', alt: p.type === 'image_out' ? 'Gemaltes Bild' : 'Angehängtes Foto' });
+      const out = p.type === 'image_out';
+      const img = h('img', { class: 'msg-image' + (out ? ' msg-image-out' : ''), alt: out ? 'Gemaltes Bild' : 'Angehängtes Foto' });
       wrap.appendChild(img);
       blobUrls.get(p.blobId, getBlob).then((url) => {
         if (url) img.src = url;
@@ -109,6 +123,24 @@ export function createChatView() {
       });
     }
     bubble.appendChild(wrap);
+  }
+
+  function saveButton(blobId, createdAt) {
+    const btn = h('button', { type: 'button', class: 'copy-btn save-btn' }, icon('download', 18), h('span', {}, TEXTS.paint.save));
+    btn.addEventListener('click', async () => {
+      const blob = await getBlob(blobId);
+      if (!blob) return;
+      const ext = (blob.type.split('/')[1] || 'png').replace('jpeg', 'jpg').replace('svg+xml', 'svg');
+      const d = new Date(createdAt || Date.now());
+      const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+      downloadBlob(blob, `bild-${stamp}.${ext}`);
+    });
+    return btn;
+  }
+
+  /** Aktualisiert den Hinweis „Heute noch n Bilder“ in der Einleitung. */
+  function setIntroNote(text) {
+    if (introNote) introNote.textContent = text;
   }
 
   function copyButton(text) {
@@ -149,5 +181,5 @@ export function createChatView() {
     if (stick) scrollToBottom();
   }
 
-  return { showWelcome, showChat, addMessage, updateMessage };
+  return { showWelcome, showChat, addMessage, updateMessage, setIntroNote };
 }

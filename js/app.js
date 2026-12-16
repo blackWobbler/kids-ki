@@ -11,6 +11,7 @@ import { createParents } from './ui/parents.js';
 import { confirmDialog, textDialog } from './ui/dialogs.js';
 import { setIcon, h, downloadBlob } from './ui/dom.js';
 import { TEXTS } from './texts.js';
+import { getKeyInfo } from './api.js';
 
 const state = {
   chat: null, // geöffneter Chat (aus dem Store)
@@ -67,6 +68,46 @@ async function refreshSidebar() {
   backupHint.hidden = settings.getFlag('backupHintDismissed') || chats.length < 3;
 }
 
+// ---------- KI-Guthaben ----------
+
+const budgetEl = document.getElementById('budget');
+const usd = (n) => Number(n).toLocaleString('de-DE', { style: 'currency', currency: 'USD' });
+let budgetSeq = 0;
+
+/** Zeigt dem Kind, wie viel Guthaben noch übrig ist (Fehler: Anzeige ausblenden). */
+async function refreshBudget() {
+  const seq = ++budgetSeq;
+  const { apiKey } = settings.getSettings();
+  if (!settings.isConfigured()) {
+    budgetEl.hidden = true;
+    return;
+  }
+  try {
+    const info = await getKeyInfo(apiKey);
+    if (seq !== budgetSeq) return;
+    let value;
+    if (typeof info.limitUsd === 'number' && typeof info.remainingUsd === 'number') {
+      value = TEXTS.budget.value.replace('{rest}', usd(Math.max(0, info.remainingUsd))).replace('{limit}', usd(info.limitUsd));
+    } else if (typeof info.usageMonthly === 'number') {
+      value = TEXTS.budget.valueNoLimit.replace('{used}', usd(info.usageMonthly));
+    } else {
+      budgetEl.hidden = true;
+      return;
+    }
+    budgetEl.replaceChildren(h('strong', {}, TEXTS.budget.title), h('span', {}, value));
+    budgetEl.hidden = false;
+  } catch {
+    if (seq === budgetSeq) budgetEl.hidden = true;
+  }
+}
+
+/** „Heute kannst du noch n Bilder malen.“ */
+function paintNote() {
+  const n = settings.imagesLeftToday();
+  if (n <= 0) return TEXTS.paint.none;
+  return n === 1 ? TEXTS.paint.leftOne : TEXTS.paint.left.replace('{n}', String(n));
+}
+
 // ---------- Ansichten ----------
 
 function stopRunning() {
@@ -81,7 +122,8 @@ function showHome() {
   composer.show(false);
   chatView.showWelcome({
     name: settings.getSettings().profile.name,
-    modes: enabledModes(),
+    // Bilder pro Tag = 0 blendet Malen aus.
+    modes: enabledModes().filter((m) => !(m.capabilities.imageOut && settings.getSettings().limits.imagesPerDay === 0)),
     configured: settings.isConfigured(),
     onPick: pickMode,
   });
@@ -93,7 +135,7 @@ function pickMode(modeId) {
   state.chat = null;
   state.draftModeId = modeId;
   setModeLabel(mode);
-  chatView.showChat({ mode, messages: [] });
+  chatView.showChat({ mode, messages: [], note: paintNote() });
   composer.setMode(mode);
   composer.show(true);
   composer.setBusy(false);
@@ -109,7 +151,7 @@ async function openChat(id) {
   state.chat = chat;
   state.draftModeId = null;
   setModeLabel(mode);
-  chatView.showChat({ mode, messages: await store.getMessages(id) });
+  chatView.showChat({ mode, messages: await store.getMessages(id), note: paintNote() });
   composer.setMode(mode);
   composer.show(true);
   composer.setBusy(false);
@@ -152,6 +194,7 @@ async function exportChats() {
 
 function refreshAfterSettings() {
   // Nach Änderungen im Elternbereich: aktuelle Ansicht neu aufbauen.
+  refreshBudget();
   if (state.chat) openChat(state.chat.id);
   else if (state.draftModeId && settings.isConfigured()) pickMode(state.draftModeId);
   else showHome();
@@ -195,6 +238,9 @@ async function send(text, images) {
     state.run = null;
     composer.setBusy(false);
     refreshSidebar();
+    chatView.setIntroNote(paintNote());
+    // OpenRouter verbucht Kosten mit kurzer Verzögerung.
+    setTimeout(refreshBudget, 2000);
     composer.focus();
   }
 }
@@ -216,6 +262,7 @@ async function init() {
   const narrow = matchMedia('(max-width: 900px)').matches;
   setSidebar(!(settings.getFlag('sidebarClosed') || narrow));
   showHome();
+  refreshBudget();
 }
 
 // Laufende Antwort beim Schließen sauber abbrechen (Teiltext ist gespeichert).

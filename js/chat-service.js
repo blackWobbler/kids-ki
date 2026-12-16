@@ -2,10 +2,10 @@
 // Ergebnis sichern. Die UI ruft nur diese Funktionen auf und rendert.
 
 import * as store from './store.js';
-import { getSettings, getPrompt, setLastError } from './settings.js';
+import { getSettings, getPrompt, setLastError, imagesLeftToday, countImage } from './settings.js';
 import { getMode } from './modes.js';
-import { buildRequestMessages } from './context.js';
-import { streamChat, ApiError } from './api.js';
+import { buildRequestMessages, fillPlaceholders } from './context.js';
+import { streamChat, generateImage, ApiError } from './api.js';
 import { blobToDataUrl } from './images.js';
 import { TEXTS } from './texts.js';
 
@@ -43,7 +43,7 @@ async function run({ chat, text, images, onUpdate, signal }) {
   const settings = getSettings();
   const mode = getMode(chat.modeId);
   if (!mode || !mode.enabled) throw new Error('Modus nicht verfügbar');
-  if (mode.transport !== 'chat') throw new Error('Transport noch nicht implementiert: ' + mode.transport);
+  if (mode.transport !== 'chat' && mode.transport !== 'image') throw new Error('Unbekannter Transport: ' + mode.transport);
 
   // 1. Nachricht des Kindes speichern
   const parts = [];
@@ -57,15 +57,18 @@ async function run({ chat, text, images, onUpdate, signal }) {
   const history = await store.getMessages(chat.id);
   const userMsg = await store.addMessage(chat.id, { role: 'user', parts });
   if (!history.length && !chat.titleCustom) {
-    await store.updateChat(chat.id, { title: store.titleFromText(clean || 'Foto-Frage') });
+    const fallback = mode.transport === 'image' ? 'Bild' : 'Foto-Frage';
+    await store.updateChat(chat.id, { title: store.titleFromText(clean || fallback) });
   }
   onUpdate({ type: 'user', message: userMsg });
 
   // 2. Platzhalter für die Antwort
+  const painting = mode.transport === 'image';
   let reply = await store.addMessage(chat.id, {
     role: 'assistant',
-    parts: [{ type: 'text', text: '' }],
+    parts: painting ? [] : [{ type: 'text', text: '' }],
     status: 'streaming',
+    meta: painting ? { painting: true } : undefined,
   });
   onUpdate({ type: 'start', message: reply });
 
@@ -78,6 +81,7 @@ async function run({ chat, text, images, onUpdate, signal }) {
   if (!settings.apiKey) {
     return finish({ status: 'error', meta: { errorKind: 'config' } });
   }
+  if (painting) return paint({ settings, mode, history, userMsg, clean, signal, finish });
 
   // 3. Kontext bauen
   const { messages, hasImage } = await buildRequestMessages({
@@ -132,6 +136,47 @@ async function run({ chat, text, images, onUpdate, signal }) {
       parts: [{ type: 'text', text: err.partialText || '' }],
       meta: { errorKind: err.kind },
     });
+  }
+}
+
+/**
+ * Malen: ein Bild pro Nachricht. Vorlage ist ein mitgeschicktes Foto, sonst das
+ * zuletzt gemalte Bild dieses Chats (so funktioniert „Mach den Drachen blau“).
+ */
+async function paint({ settings, mode, history, userMsg, clean, signal, finish }) {
+  const model = settings.models[mode.modelKey];
+  if (imagesLeftToday() <= 0) {
+    return finish({ status: 'error', parts: [], meta: { errorKind: 'imageLimit' } });
+  }
+  const uploaded = userMsg.parts.filter((p) => p.type === 'image_in').map((p) => p.blobId);
+  let refIds = uploaded;
+  if (!refIds.length) {
+    const last = [...history].reverse().find((m) => m.role === 'assistant' && m.parts.some((p) => p.type === 'image_out'));
+    if (last) refIds = [last.parts.find((p) => p.type === 'image_out').blobId];
+  }
+  const references = [];
+  for (const id of refIds) {
+    const b = await store.getBlob(id);
+    if (b) references.push(await blobToDataUrl(b));
+  }
+  const name = settings.profile.name || 'das Kind';
+  const wish = clean || 'Mach aus der Vorlage ein schönes, buntes Bild.';
+  const how = !references.length
+    ? ''
+    : uploaded.length
+      ? '\nNutze das mitgeschickte Bild als Vorlage.'
+      : '\nÄndere das mitgeschickte Bild so, wie es der Wunsch sagt. Behalte alles andere bei.';
+  const prompt = `${fillPlaceholders(getPrompt(mode.promptKey), settings.profile).trim()}\n\nWunsch von ${name}: ${wish}${how}`;
+  try {
+    const res = await generateImage({ apiKey: settings.apiKey, model, prompt, references, signal });
+    if (res.aborted) return finish({ status: 'aborted', parts: [], meta: { model } });
+    const blobId = await store.putBlob(res.blob);
+    countImage();
+    return finish({ status: 'done', parts: [{ type: 'image_out', blobId }], meta: { model, cost: res.cost, provider: res.provider } });
+  } catch (e) {
+    const err = e instanceof ApiError ? e : new ApiError('unknown', { detail: String(e && e.message) });
+    setLastError({ kind: err.kind, status: err.status, detail: err.detail, model });
+    return finish({ status: 'error', parts: [], meta: { errorKind: err.kind, model } });
   }
 }
 

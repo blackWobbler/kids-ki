@@ -40,6 +40,10 @@ const MOCK = `(() => {
     if (String(url).endsWith('/key')) {
       return new Response(JSON.stringify({ data: { label: 'x', limit: 5, limit_remaining: 4.2, limit_reset: 'monthly', usage_monthly: 0.8, effective_budget: { limit_usd: 5, remaining_usd: 4.2, reset_interval: 'monthly', resets_at: '2027-01-01T00:00:00.000Z' } } }), { status: 200 });
     }
+    if (String(url).endsWith('/images')) {
+      await new Promise(r => setTimeout(r, 400));
+      return new Response(JSON.stringify({ data: [{ b64_json: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', media_type: 'image/png' }], usage: { cost: 0.04 } }), { status: 200 });
+    }
     if (window.__mock.mode === 'budget') {
       return new Response(JSON.stringify({ error: { code: 403, message: 'Budget limit exceeded (monthly limit).', metadata: { limit_source: 'openrouter_guardrail_budget' } } }), { status: 403 });
     }
@@ -181,6 +185,9 @@ try {
     await click('#parents-close');
     await waitFor('!document.getElementById("parents-dialog").open && document.querySelector(".mode-card")');
     if ((await text('.welcome-title')) !== 'Hallo Mia!') throw new Error('Begrüßung');
+    await waitFor('!document.getElementById("budget").hidden');
+    const b = await text('#budget');
+    if (!b.includes('4,20') || !b.includes('5,00')) throw new Error('Guthaben-Anzeige: ' + b);
     await shot('03-start');
   });
 
@@ -306,6 +313,26 @@ try {
     await click('#confirm-ok');
     await waitFor('document.querySelectorAll(".chat-item").length === 1');
     if ((await titles())[0] !== 'Erzähl von einem Drachen') throw new Error('falscher Chat gelöscht');
+  });
+
+  await step('Malen: Hinweis auf Kosten, Bild erscheint, speichern, Zähler', async () => {
+    await click('#new-chat');
+    await waitFor('document.querySelector(".mode-card[data-mode=paint]")');
+    await click('.mode-card[data-mode="paint"]');
+    await waitFor('!document.getElementById("composer").hidden');
+    const intro = await text('.chat-intro');
+    if (!intro.includes('100 Fragen') || !intro.includes('noch 10 Bilder')) throw new Error('Einleitung: ' + intro);
+    if ((await evaluate('return document.getElementById("composer-input").placeholder')) !== 'Was soll ich malen?') throw new Error('Platzhalter');
+    if (await evaluate('return document.getElementById("photo-btn").hidden')) throw new Error('Vorlage-Foto nicht möglich');
+    await type('#composer-input', 'Ein Drache im Schnee');
+    await click('#send-btn');
+    await waitFor('document.querySelector(".painting")', 3000);
+    await waitFor('document.querySelector(".msg-image-out") && document.querySelector(".msg-image-out").naturalWidth === 1', 6000);
+    if (!(await evaluate('return Boolean(document.querySelector(".save-btn"))'))) throw new Error('Speichern-Knopf fehlt');
+    await waitFor('document.querySelector(".chat-intro-left").textContent.includes("noch 9 Bilder")');
+    const req = await evaluate('return window.__mock.requests.filter(r => r.url.endsWith("/images")).pop()');
+    if (!req.body.prompt.includes('Ein Drache im Schnee')) throw new Error('Prompt');
+    await shot('08-malen');
   });
 
   if (errors.length) results.push('\nBrowser-Fehler:\n' + errors.map((e) => '  ' + e).join('\n'));

@@ -177,12 +177,13 @@ export function createParents({ onChanged }) {
     // Modelle
     const mChat = h('input', { type: 'text', class: 'mono', spellcheck: 'false', value: s.models.chat });
     const mVision = h('input', { type: 'text', class: 'mono', spellcheck: 'false', value: s.models.vision });
-    const mImage = h('input', { type: 'text', class: 'mono', spellcheck: 'false', value: s.models.image, placeholder: 'kommt in Version 2' });
+    const mImage = h('input', { type: 'text', class: 'mono', spellcheck: 'false', value: s.models.image });
 
     // Limits
     const lCtx = h('input', { type: 'number', min: '2', max: '50', value: String(s.limits.contextMessages) });
     const lImg = h('input', { type: 'number', min: '0', max: '10', value: String(s.limits.imageTurns) });
     const lTok = h('input', { type: 'number', min: '100', max: '8000', step: '100', value: String(s.limits.maxTokens) });
+    const lPics = h('input', { type: 'number', min: '0', max: '100', value: String(s.limits.imagesPerDay) });
 
     // Prompts
     const promptKeys = ['base', 'age.kind', 'age.teen', ...MODES.filter((m) => m.enabled).map((m) => m.promptKey)];
@@ -212,7 +213,7 @@ export function createParents({ onChanged }) {
     const current = () => ({
       name: name.value, ageGroup: ageGroup.value, age: age.value, key: key.value,
       models: [mChat.value, mVision.value, mImage.value],
-      limits: [lCtx.value, lImg.value, lTok.value],
+      limits: [lCtx.value, lImg.value, lTok.value, lPics.value],
       prompts: Object.fromEntries([...promptAreas].map(([k, { ta }]) => [k, ta.value])),
     });
     let saved = current();
@@ -240,13 +241,16 @@ export function createParents({ onChanged }) {
       h('fieldset', {}, h('legend', {}, 'Modelle'),
         field('set-mchat', 'Chat-Modell', mChat, `Standard: ${DEFAULT_MODELS.chat}. Wählt nur aus den bei OpenRouter freigegebenen Modellen.`),
         field('set-mvision', 'Modell für Nachrichten mit Foto', mVision, 'Muss Bilder verstehen können.'),
-        field('set-mimage', 'Bild-Modell (Malen)', mImage, 'Noch nicht aktiv.'),
+        field('set-mimage', 'Bild-Modell (Malen)', mImage, `Standard: ${DEFAULT_MODELS.image}. Muss bei OpenRouter freigegeben sein.`),
       ),
       h('fieldset', {}, h('legend', {}, 'Kosten-Bremsen'),
         h('div', { class: 'row' },
           field('set-lctx', 'Verlauf (Nachrichten)', lCtx, `Standard: ${DEFAULT_LIMITS.contextMessages}`),
           field('set-limg', 'Foto mitsenden (Runden)', lImg, `Standard: ${DEFAULT_LIMITS.imageTurns}`),
           field('set-ltok', 'Max. Antwortlänge (Tokens)', lTok, `Standard: ${DEFAULT_LIMITS.maxTokens}`),
+        ),
+        h('div', { class: 'row' },
+          field('set-lpics', 'Bilder pro Tag', lPics, `Standard: ${DEFAULT_LIMITS.imagesPerDay}. 0 schaltet Malen ab. Ein Bild kostet ca. 3–4 Cent.`),
         ),
       ),
       h('fieldset', {}, h('legend', {}, 'Anweisungen an die KI'), h('p', { class: 'hint-text' }, 'Platzhalter: {name} und {alter}.'), ...promptBlocks),
@@ -270,9 +274,9 @@ export function createParents({ onChanged }) {
         models: {
           chat: mChat.value.trim() || DEFAULT_MODELS.chat,
           vision: mVision.value.trim() || DEFAULT_MODELS.vision,
-          image: mImage.value.trim(),
+          image: mImage.value.trim() || DEFAULT_MODELS.image,
         },
-        limits: { contextMessages: lCtx.value, imageTurns: lImg.value, maxTokens: lTok.value },
+        limits: { contextMessages: lCtx.value, imageTurns: lImg.value, maxTokens: lTok.value, imagesPerDay: lPics.value },
       });
       for (const [k, { ta, badge }] of promptAreas) {
         settings.setPrompt(k, ta.value);

@@ -3,7 +3,7 @@
 // Es werden keine echten API-Anfragen gestellt (fetch wird simuliert).
 
 import { renderBlocks } from '../js/markdown.js';
-import { SseParser, classifyError, streamChat, getKeyInfo, ApiError, buildHeaders } from '../js/api.js';
+import { SseParser, classifyError, streamChat, getKeyInfo, generateImage, ApiError, buildHeaders } from '../js/api.js';
 import { buildRequestMessages, buildSystemPrompt, fillPlaceholders } from '../js/context.js';
 import * as settings from '../js/settings.js';
 import * as store from '../js/store.js';
@@ -265,11 +265,106 @@ test('Kontext: Modus ohne Foto-Fähigkeit schickt keine Bilder', async () => {
 
 // ---------------- Modi ----------------
 
-test('Modi: drei aktiv, Malen vorbereitet', () => {
-  eq(enabledModes().map((m) => m.id), ['homework', 'writing', 'chat']);
+test('Modi: vier aktiv, Malen über die Bild-API', () => {
+  eq(enabledModes().map((m) => m.id), ['homework', 'writing', 'chat', 'paint']);
   const paint = getMode('paint');
-  eq([paint.enabled, paint.transport, paint.capabilities.imageOut], [false, 'image', true]);
+  eq([paint.enabled, paint.transport, paint.capabilities.imageOut, paint.capabilities.imageIn], [true, 'image', true, true]);
   for (const m of MODES) assert(DEFAULT_PROMPTS[m.promptKey], 'Prompt fehlt: ' + m.promptKey);
+});
+
+// ---------------- Bilder malen ----------------
+
+const PNG_1PX = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+test('Bild-API: Anfrage, Base64-Bild, Kosten', async () => {
+  let sent = null;
+  const fetchImpl = (url, init) => {
+    sent = { url, body: JSON.parse(init.body), headers: init.headers };
+    return jsonResponse({ data: [{ b64_json: PNG_1PX, media_type: 'image/png' }], usage: { cost: 0.039 } }, 200)();
+  };
+  const r = await generateImage({ apiKey: 'k', model: 'google/x', prompt: 'Drache', references: ['data:image/jpeg;base64,AAA'], fetchImpl });
+  assert(sent.url.endsWith('/images'), sent.url);
+  eq(sent.body.model, 'google/x');
+  eq(sent.body.n, 1);
+  eq(sent.body.input_references, [{ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,AAA' } }]);
+  eq(sent.headers['X-OpenRouter-App-Visibility'], 'hidden');
+  eq(r.blob.type, 'image/png');
+  assert(r.blob.size > 50, 'Blob zu klein');
+  eq(r.cost, 0.039);
+});
+
+test('Bild-API: Ablehnung, leere Antwort, Budget, vorübergehend', async () => {
+  const kindOf = async (resp) => {
+    try {
+      await generateImage({ apiKey: 'k', model: 'm', prompt: 'p', fetchImpl: resp });
+      return 'kein Fehler';
+    } catch (e) {
+      return e.kind;
+    }
+  };
+  eq(await kindOf(jsonResponse({ error: { code: 403, message: 'Flagged by moderation' } }, 403)), 'imageBlocked');
+  eq(await kindOf(jsonResponse({ error: { code: 400, message: 'Request blocked by safety filters' } }, 400)), 'imageBlocked');
+  eq(await kindOf(jsonResponse({ data: [] }, 200)), 'imageBlocked');
+  eq(await kindOf(jsonResponse({ error: { code: 403, message: 'x', metadata: { limit_source: 'openrouter_key_limit' } } }, 403)), 'budget');
+  eq(await kindOf(jsonResponse({ error: { code: 402, message: 'x', metadata: { limit_source: 'openrouter_in_flight_budget' } } }, 402)), 'busy');
+  eq(new ApiError('imageBlocked').userMessage, TEXTS.errors.imageBlocked);
+});
+
+test('Malen: Bild speichern, Tageslimit, letztes Bild als Vorlage', async () => {
+  settings._setStorage(memStorage());
+  settings.updateSettings({ apiKey: 'sk-test', profile: { name: 'Mia', ageGroup: 'kind', age: 10 }, limits: { imagesPerDay: 2 } });
+  await store.clearAll();
+  const realFetch = globalThis.fetch;
+  const bodies = [];
+  globalThis.fetch = (url, init) => {
+    bodies.push(JSON.parse(init.body));
+    return jsonResponse({ data: [{ b64_json: PNG_1PX, media_type: 'image/png' }], usage: { cost: 0.04 } }, 200)();
+  };
+  try {
+    eq(settings.imagesLeftToday(), 2);
+    const chat = await chatService.startChat('paint');
+    const r1 = await chatService.sendMessage({ chat, text: 'Ein grüner Drache' }).done;
+    eq(r1.status, 'done');
+    eq(r1.parts[0].type, 'image_out');
+    assert(await store.getBlob(r1.parts[0].blobId), 'Bild nicht gespeichert');
+    assert(bodies[0].prompt.includes('Ein grüner Drache') && bodies[0].prompt.includes('Keine echten Personen'), bodies[0].prompt);
+    assert(!bodies[0].prompt.includes('{alter}') && bodies[0].prompt.includes('10 Jahre'), 'Platzhalter');
+    eq(bodies[0].input_references, undefined, 'erstes Bild ohne Vorlage');
+    eq((await store.getChat(chat.id)).title, 'Ein grüner Drache');
+    eq(settings.imagesLeftToday(), 1);
+
+    const r2 = await chatService.sendMessage({ chat, text: 'Mach ihn blau' }).done;
+    eq(r2.status, 'done');
+    eq(bodies[1].input_references.length, 1, 'letztes Bild als Vorlage');
+    assert(bodies[1].input_references[0].image_url.url.startsWith('data:image/png;base64,'));
+    assert(bodies[1].prompt.includes('Ändere das mitgeschickte Bild'), bodies[1].prompt);
+    eq(settings.imagesLeftToday(), 0);
+
+    const r3 = await chatService.sendMessage({ chat, text: 'Noch eins' }).done;
+    eq(r3.status, 'error');
+    eq(chatService.noteFor(r3), TEXTS.errors.imageLimit);
+    eq(bodies.length, 2, 'nach dem Limit keine Anfrage mehr');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('Malen: Fehler vom Anbieter -> kindgerechte Meldung, zählt nicht', async () => {
+  settings._setStorage(memStorage());
+  settings.updateSettings({ apiKey: 'sk-test', profile: { name: 'Mia', ageGroup: 'kind', age: 10 } });
+  await store.clearAll();
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = jsonResponse({ error: { code: 403, message: 'Flagged by moderation' } }, 403);
+  try {
+    const chat = await chatService.startChat('paint');
+    const r = await chatService.sendMessage({ chat, text: 'etwas Verbotenes' }).done;
+    eq(r.status, 'error');
+    eq(chatService.noteFor(r), TEXTS.errors.imageBlocked);
+    eq(settings.imagesLeftToday(), settings.getSettings().limits.imagesPerDay);
+    assert(settings.getLastError().detail.includes('moderation'));
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });
 
 // ---------------- Einstellungen & PIN ----------------
@@ -285,6 +380,15 @@ test('Einstellungen: Defaults, Teil-Update, Limits begrenzt', () => {
   eq(s2.profile.ageGroup, 'kind');
   eq(s2.limits.maxTokens, 8000);
   eq(s2.limits.contextMessages, 12);
+});
+
+test('Einstellungen: leeres gespeichertes Modell fällt auf Standard zurück', () => {
+  const mem = memStorage();
+  settings._setStorage(mem);
+  mem.setItem('kki.settings', JSON.stringify({ models: { chat: 'x/y', image: '' } }));
+  const s = settings.getSettings();
+  eq(s.models.chat, 'x/y');
+  eq(s.models.image, 'google/gemini-nano-banana-3');
 });
 
 test('Prompts: eigene Version und Zurücksetzen', () => {

@@ -8,7 +8,7 @@ Kindgerechte Chat-App für OpenRouter. Rein statisch, kein Backend, kein Build-S
 2. Pro Kind einen API-Key anlegen.
 3. Unter Guardrails jedem Key zuweisen:
    - **Budget:** z. B. 3 $ pro Monat oder 1 $ pro Woche.
-   - **Modell-Zugriff:** „Only Allow…“ mit einer kurzen Liste bekannter Anbieter. Mindestens ein Modell muss Bilder verstehen (für Fotos von Arbeitsblättern).
+   - **Modell-Zugriff:** „Only Allow…“ mit einer kurzen Liste bekannter Anbieter. Mindestens ein Modell muss Bilder verstehen (für Fotos von Arbeitsblättern), und das Bild-Modell für den Malen-Modus muss erlaubt sein (Standard `google/gemini-nano-banana-3` über Google Vertex).
    - **Datenschutz:** Training ausschließen, Zero Data Retention wo möglich.
 
 ## 2. Lokal ausprobieren

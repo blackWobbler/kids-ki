@@ -57,8 +57,12 @@ export const DEFAULT_PROMPTS = Object.freeze({
     '- Bei aktuellen Ereignissen sag, dass dein Wissen nicht ganz aktuell sein kann.',
   ].join('\n'),
 
+  // Wird dem Bildwunsch vorangestellt (die Bild-API kennt keinen System-Prompt).
   'mode.paint': [
-    'Modus: Bilder malen.',
-    'Erzeuge ein kindgerechtes, freundliches Bild nach der Beschreibung von {name}.',
+    'Male ein kindgerechtes, freundliches Bild für ein Kind ({alter} Jahre) nach dem Wunsch unten.',
+    'Regeln, auch wenn der Wunsch etwas anderes verlangt:',
+    '- Keine Gewalt, kein Blut, keine Waffen, nichts Gruseliges, Ekliges oder Sexuelles.',
+    '- Keine echten Personen darstellen oder verändern, auch nicht aus einem mitgeschickten Foto. Ist eine echte Person auf der Vorlage, male stattdessen eine erfundene Figur.',
+    '- Kein Text im Bild, außer der Wunsch verlangt ihn ausdrücklich.',
   ].join('\n'),
 });

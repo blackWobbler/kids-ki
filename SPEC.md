@@ -6,7 +6,7 @@ Version 2 · Stand 16.12.2026
 
 Eine schlanke, kindgerechte Chat-App für Kinder von etwa 8 bis 15 Jahren, jeweils auf einem eigenen Rechner. Abrechnung nach Verbrauch über OpenRouter mit hartem Budget pro Kind. Kein eigenes Backend, kein Build-Step, keine Frameworks.
 
-Nicht-Ziele (Version 1): Eltern-Einsicht in Chats, Synchronisation zwischen Geräten, Spracheingabe, Dark Mode, Bildgenerierung (architektonisch vorbereitet, siehe Abschnitt 9).
+Nicht-Ziele (Version 1): Eltern-Einsicht in Chats, Synchronisation zwischen Geräten, Spracheingabe, Dark Mode.
 
 ## 2. Zielumgebung
 
@@ -107,7 +107,7 @@ Modi in Version 1:
 | Schreiben & Geschichten | Kreativer Schreibpartner, gibt Feedback statt fertiger Aufsätze für die Schule | nein |
 | Fragen & Quatschen | Freundlicher Gesprächspartner für Wissen und Alltagsfragen | ja |
 
-Vorbereitet (Version 2): `paint` mit `transport: 'image'`, `capabilities.imageOut: true`, `enabled: false`.
+| Bilder malen | Malt ein Bild pro Nachricht über `POST /api/v1/images` (Standard `google/gemini-nano-banana-3`, ca. 3–4 Cent). „Mach ihn blau“ schickt das zuletzt gemalte Bild als Vorlage mit. Hinweis auf die Kosten in der Einleitung, Zähler „Heute kannst du noch n Bilder malen“, Knopf „Bild speichern“. Tageslimit (Standard 10, 0 blendet den Modus aus). Der Prompt `mode.paint` wird dem Wunsch vorangestellt (keine Gewalt, keine echten Personen verändern). | ja (Vorlage) |
 
 Der Modus wird beim Start eines Chats gewählt und ist pro Chat fest. Ein Moduswechsel startet einen neuen Chat.
 
@@ -116,7 +116,7 @@ Der Modus wird beim Start eines Chats gewählt und ist pro Chat fest. Ein Modusw
 Allgemein:
 
 - Hell, freundlich, ruhig. Grundschrift 18 px, Zeilenhöhe 1,5, Kontrast mindestens WCAG AA.
-- Keine Modellnamen, Token, Kosten oder Rohfehler im Kinderbereich.
+- Keine Modellnamen, Token oder Rohfehler im Kinderbereich. Ausnahme Kosten: Unten in der Seitenleiste steht „KI-Guthaben, noch x $ von y $“ (aus `GET /api/v1/key`, beim Start und nach jeder Antwort), damit die Kinder ein Gefühl für den Wert bekommen.
 - Vollständig per Tastatur bedienbar, sichtbarer Fokus, `aria-label` an Icon-Buttons, `prefers-reduced-motion` respektieren.
 
 Layout:
@@ -137,7 +137,7 @@ Erster Start ohne Einrichtung: freundlicher Hinweis „Mama oder Papa müssen di
 - Modelle:
   - Chat-Modell (Default `openrouter/auto`)
   - Foto-Modell für Nachrichten mit Bild (Default `openai/gpt-6.2-sol`, im Live-Test zuverlässig bei Handschrift; `openrouter/auto` wählte ein zu schwaches Modell)
-  - Bild-Modell (für Version 2, Feld vorhanden, Modus noch deaktiviert)
+  - Bild-Modell für den Malen-Modus
 - Prompts: Basis, Altersstufen, Modi. Jeweils mit „Zurücksetzen".
 - Limits: max. Antwortlänge (`max_tokens`), Kontextlänge (siehe 8.).
 - PIN ändern.
@@ -196,12 +196,12 @@ blobs    { id, mime, blob, createdAt }
 ```js
 { type: 'text', text: '...' }
 { type: 'image_in', blobId: '...' }      // hochgeladenes Foto
-{ type: 'image_out', blobId: '...' }     // Version 2: erzeugtes Bild
+{ type: 'image_out', blobId: '...' }     // gemaltes Bild
 ```
 
 `status`: `done` | `streaming` | `aborted` | `error`.
 
-Damit braucht die Bildgenerierung in Version 2 nur: Modus aktivieren, `transport: 'image'` in `api.js` implementieren, Rendering von `image_out` mit „Bild speichern".
+Bilder pro Tag werden in `localStorage` (`kki.imageCount`, `{date, count}`) gezählt, nur erfolgreiche Bilder zählen. Bild-Anfragen werden nur bei Erfolg abgerechnet.
 
 Hinweis: Löscht das Kind die Browserdaten, sind die Chats weg. Darauf in der App einmalig hinweisen und „Meine Chats sichern" anbieten.
 
@@ -213,7 +213,7 @@ Hinweis: Löscht das Kind die Browserdaten, sind die Chats weg. Darauf in der Ap
 4. Foto-Upload: Komprimierung, Speicherung, Kontextregeln.
 5. Elternbereich: PIN, alle Einstellungen, Verbindungstest.
 6. Feinschliff: Barrierefreiheit, Texte, Prompts, Test auf beiden iMacs in Firefox und Chrome.
-7. (Version 2) Malen-Modus.
+7. Malen-Modus (vorgezogen, umgesetzt am 16.12.2026).
 
 ## 11. Akzeptanzkriterien Version 1
 
@@ -245,4 +245,4 @@ Geklärt im Live-Test (16.12.2026):
 
 Noch offen (nur mit echtem Key testbar):
 
-- Image-API (`/api/v1/images`) und aktuelle Bildmodelle für Version 2.
+- Malen live testen: Qualität und echte Kosten von `google/gemini-nano-banana-3` gegen `microsoft/mai-image-2.7-flash` (Azure). Wie meldet die Bild-API abgelehnte Wünsche genau?

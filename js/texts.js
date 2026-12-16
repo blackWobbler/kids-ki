@@ -14,12 +14,28 @@ export const TEXTS = Object.freeze({
     image: 'Mit diesem Bild komme ich nicht klar. Versuch es mit einem anderen Foto.',
     notConfigured: 'Mama oder Papa müssen die App erst einrichten. Das geht über das Zahnrad oben rechts.',
     unknown: 'Da ist etwas schiefgelaufen. Versuch es nochmal.',
+    imageBlocked: 'Dieses Bild kann ich leider nicht malen. Versuch eine andere Idee.',
+    imageLimit: 'Für heute sind deine Bilder aufgebraucht. Morgen kannst du wieder malen.',
   },
   status: {
     aborted: '(abgebrochen)',
     truncated: '(Die Antwort war zu lang und wurde abgeschnitten. Schreib „weiter“, dann geht es weiter.)',
   },
   imageContextPlaceholder: '[Foto von vorhin]',
+  paint: {
+    costHint: 'Gut zu wissen: Ein Bild kostet viel mehr KI-Guthaben als eine Frage, ungefähr so viel wie 100 Fragen.',
+    left: 'Heute kannst du noch {n} Bilder malen.',
+    leftOne: 'Heute kannst du noch 1 Bild malen.',
+    none: 'Für heute sind deine Bilder aufgebraucht.',
+    painting: 'Ich male…',
+    save: 'Bild speichern',
+    placeholder: 'Was soll ich malen?',
+  },
+  budget: {
+    title: 'KI-Guthaben',
+    value: 'noch {rest} von {limit}',
+    valueNoLimit: '{used} verbraucht',
+  },
   images: {
     notAnImage: 'Das ist leider kein Bild. Probier ein Foto (JPG oder PNG).',
     tooBig: 'Das Bild ist zu groß. Probier ein kleineres Foto.',
