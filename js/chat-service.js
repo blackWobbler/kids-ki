@@ -103,13 +103,13 @@ async function run({ chat, text, images, editBlobId, onUpdate, signal }) {
   // 4. Streamen, regelmäßig zwischenspeichern
   let lastPersist = Date.now();
   const live = (t) => ({ ...reply, parts: [{ type: 'text', text: t }] });
-
-  try {
-    const res = await streamChat({
+  const attempt = (reasoningEffort) =>
+    streamChat({
       apiKey: settings.apiKey,
       model,
       messages,
       maxTokens: settings.limits.maxTokens,
+      reasoningEffort,
       signal,
       onDelta: (_d, full) => {
         onUpdate({ type: 'delta', message: live(full) });
@@ -119,6 +119,18 @@ async function run({ chat, text, images, editBlobId, onUpdate, signal }) {
         }
       },
     });
+
+  try {
+    const effort = reasoningFor({ hasImage });
+    let res;
+    try {
+      res = await attempt(effort);
+    } catch (e) {
+      // Manche Modelle (z. B. gpt-6.2-sol) erlauben kein Abschalten. Wählt
+      // openrouter/auto so eins, lehnt es 'none' vor dem ersten Token ab (400).
+      if (!(effort === 'none' && e instanceof ApiError && e.status === 400 && !e.partialText)) throw e;
+      res = await attempt('low');
+    }
 
     const meta = { model: res.model || model };
     if (res.finishReason === 'length') meta.truncated = true;
@@ -140,6 +152,19 @@ async function run({ chat, text, images, editBlobId, onUpdate, signal }) {
       meta: { errorKind: err.kind },
     });
   }
+}
+
+/**
+ * Nachdenken für Text-Antworten.
+ * - Text: 'none'. GPT-6 Luna/Terra denken sonst standardmäßig auf mittlerer
+ *   Stufe nach (spürbar langsam bei einfachen Fragen); Claude Haiku erlaubt
+ *   'none' ebenfalls. Achtung: 'low' wäre bei Claude ein EINschalter mit
+ *   mind. 1024 Tokens Budget (Live-Test: Geschichte abgeschnitten).
+ * - Foto: Standard des Modells (gpt-6.2-sol erlaubt kein Abschalten und hat
+ *   mit dem Standard Handschrift zuverlässig gelesen).
+ */
+export function reasoningFor({ hasImage }) {
+  return hasImage ? undefined : 'none';
 }
 
 /**

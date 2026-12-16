@@ -169,26 +169,24 @@ function isAbort(e) {
  * @param {string} o.model
  * @param {Array}  o.messages      OpenAI-/OpenRouter-Format
  * @param {number} o.maxTokens
+ * @param {string} [o.reasoningEffort] z. B. 'none' (aus) oder 'low'; weglassen = Standard des Modells
  * @param {AbortSignal} [o.signal]
  * @param {(delta: string, full: string) => void} [o.onDelta]
  * @param {Function} [o.fetchImpl] nur für Tests
  * @returns {Promise<{text, finishReason, aborted, model, usage}>}
  * @throws {ApiError} bei Fehlern (partialText enthält bereits Empfangenes)
  */
-export async function streamChat({ apiKey, model, messages, maxTokens, signal, onDelta, fetchImpl }) {
+export async function streamChat({ apiKey, model, messages, maxTokens, reasoningEffort, signal, onDelta, fetchImpl }) {
   const doFetch = fetchImpl || globalThis.fetch.bind(globalThis);
   const body = {
     model,
     messages,
     stream: true,
     max_tokens: maxTokens,
-    // Bewusst kein `reasoning`-Parameter: Bei Claude schaltet er das Nachdenken
-    // erst EIN, mit mindestens 1024 Tokens Budget, das von max_tokens abgeht
-    // (Live-Test: 953 von 1200 Tokens zum Nachdenken, Geschichte abgeschnitten,
-    // ca. 6 s nichts sichtbar). Ohne ihn denkt Claude nicht, andere Modelle
-    // nutzen ihren Standard. Denkschritte werden ohnehin nie angezeigt, weil
-    // unten nur `delta.content` gelesen wird.
   };
+  // Nachdenken steuern (Hintergrund in chat-service.js, reasoningFor). Denkschritte
+  // werden nie angezeigt, weil unten nur `delta.content` gelesen wird.
+  if (reasoningEffort) body.reasoning = { effort: reasoningEffort, exclude: true };
 
   let res;
   try {

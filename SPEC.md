@@ -152,7 +152,7 @@ Der Elternbereich zeigt keine Chat-Inhalte.
 - Endpunkt Text: `POST https://openrouter.ai/api/v1/chat/completions`
 - Header: `Authorization: Bearer <key>`, `Content-Type: application/json`, `HTTP-Referer` (Seiten-URL), `X-OpenRouter-Title: Kinder-KI`, `X-OpenRouter-App-Visibility: hidden` (App erscheint nicht in öffentlichen Rankings). CORS-Preflight für alle Header geprüft.
 - Streaming: `stream: true`, `fetch` + `ReadableStream`, SSE-Zeilen parsen, Kommentarzeilen (`:`) ignorieren, `[DONE]` beenden. Fehler können auch mitten im Stream als `data`-Event mit `error` kommen. Stopp über `AbortController`; Teilantwort bleibt erhalten und wird als „abgebrochen" markiert. Abbruch stoppt bei unterstützten Anbietern auch die Abrechnung.
-- Kein `reasoning`-Parameter. Bei Claude-Modellen schaltet er das Nachdenken erst ein, mit mindestens 1024 Tokens Budget, das von `max_tokens` abgeht (im Live-Test wurde dadurch eine Geschichte nach wenigen Sätzen abgeschnitten). Denkschritte werden nie angezeigt, weil die App nur `delta.content` liest.
+- Text-Anfragen: `reasoning: { effort: 'none', exclude: true }` (Nachdenken aus). GPT-6 Luna/Terra denken sonst standardmäßig auf Stufe „medium“ und antworten auf einfache Fragen spürbar langsam. Nicht `low` verwenden: Bei Claude schaltet das Nachdenken erst ein, mit mindestens 1024 Tokens Budget (Live-Test: Geschichte abgeschnitten). Lehnt ein Modell 'none' ab (400, z. B. gpt-6.2-sol mit Pflicht-Nachdenken), einmal mit `low` wiederholen. Foto-Anfragen: Standard des Modells. Denkschritte werden nie angezeigt (nur `delta.content`).
 - Bilder im Input: Komprimierung per Canvas auf max. 1280 px, JPEG 0,8. Versand als `image_url` mit Data-URL.
 
 Kostenkontrolle:
@@ -246,7 +246,7 @@ Geklärt im Live-Test (16.12.2026):
 - Das Restguthaben in `GET /api/v1/key` aktualisiert sich bei Bildern mit Verzögerung (> 3 s).
 
 - `openrouter/auto` wählt auch bei Fotos das billigste Modell (`openai/gpt-6-luna`), das Handschrift unzuverlässig liest. Foto-Modell fest auf `openai/gpt-6.2-sol` gestellt: alle Aufgaben korrekt gelesen, ca. 0,005 $ pro Foto-Frage.
-- `reasoning: { effort: 'low' }` wirkt bei Claude als Einschalter mit mind. 1024 Tokens Budget. Parameter entfernt.
+- `reasoning: { effort: 'low' }` wirkt bei Claude als Einschalter mit mind. 1024 Tokens Budget. Ganz ohne Parameter denken GPT-6 Luna/Terra auf „medium“ (langsam). Lösung: `effort: 'none'` für Text.
 
 Noch offen (nur mit echtem Key testbar):
 

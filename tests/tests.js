@@ -380,6 +380,33 @@ test('Malen: Jugendliche bekommen eigenen Stil und gelockerte Grusel-Regel', asy
   }
 });
 
+test('Nachdenken: Text aus, Foto Standard, Fallback wenn Abschalten abgelehnt', async () => {
+  eq(chatService.reasoningFor({ hasImage: false }), 'none');
+  eq(chatService.reasoningFor({ hasImage: true }), undefined);
+  settings._setStorage(memStorage());
+  settings.updateSettings({ apiKey: 'sk-test', profile: { name: 'Mia', age: 10 } });
+  await store.clearAll();
+  const realFetch = globalThis.fetch;
+  const sent = [];
+  globalThis.fetch = (url, init) => {
+    const body = JSON.parse(init.body);
+    sent.push(body);
+    if (body.reasoning && body.reasoning.effort === 'none') {
+      return jsonResponse({ error: { code: 400, message: 'Reasoning is mandatory for this endpoint and cannot be disabled.' } }, 400)();
+    }
+    return sseResponse([chunk('Hi', { finish_reason: 'stop' }), 'data: [DONE]\n\n'])(url, init);
+  };
+  try {
+    const chat = await chatService.startChat('chat');
+    const r = await chatService.sendMessage({ chat, text: 'Hallo' }).done;
+    eq(r.status, 'done');
+    eq(sent.map((b) => b.reasoning && b.reasoning.effort), ['none', 'low']);
+    eq(sent[0].reasoning.exclude, true);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
 test('Malen: Format-Wörter im Wunsch', () => {
   const f = chatService.aspectFromWish;
   eq(f('Ein Drache im Querformat', 'microsoft/mai-image-2.7-flash'), '16:9');
