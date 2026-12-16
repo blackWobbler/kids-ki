@@ -157,6 +157,18 @@ try {
   });
 
   await step('Einstellungen speichern, Verbindung testen', async () => {
+    const saveDisabled = () => evaluate('return document.querySelector("#parents-body .settings button[type=submit]").disabled');
+    if (!(await saveDisabled())) throw new Error('Speichern aktiv ohne Änderung');
+    // Schließen-Knopf bleibt beim Scrollen sichtbar
+    await evaluate('const d = document.getElementById("parents-dialog"); d.scrollTop = d.scrollHeight; return true;');
+    await sleep(100);
+    const vis = await evaluate('const d = document.getElementById("parents-dialog").getBoundingClientRect(); const b = document.getElementById("parents-close").getBoundingClientRect(); return b.top >= d.top && b.bottom <= d.bottom && document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest("#parents-close") !== null;');
+    if (!vis) throw new Error('Schließen-Knopf nach Scrollen nicht sichtbar');
+    await evaluate('document.getElementById("parents-dialog").scrollTop = 0; return true;');
+    await type('#set-name', 'Mia');
+    if (await saveDisabled()) throw new Error('Speichern nach Änderung nicht aktiv');
+    await type('#set-name', '');
+    if (!(await saveDisabled())) throw new Error('Speichern aktiv, obwohl Änderung zurückgenommen');
     await type('#set-name', 'Mia');
     await type('#set-key', 'sk-or-v1-test');
     await click('#parents-body .settings .row .btn-ghost');
@@ -165,6 +177,7 @@ try {
     await click('#parents-body .settings button[type=submit]');
     const st = await text('.sticky-actions .form-msg');
     if (!st.includes('Gespeichert')) throw new Error(st);
+    if (!(await saveDisabled())) throw new Error('Speichern nach dem Speichern noch aktiv');
     await click('#parents-close');
     await waitFor('!document.getElementById("parents-dialog").open && document.querySelector(".mode-card")');
     if ((await text('.welcome-title')) !== 'Hallo Mia!') throw new Error('Begrüßung');

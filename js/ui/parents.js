@@ -192,11 +192,30 @@ export function createParents({ onChanged }) {
         settings.resetPrompt(k);
         ta.value = settings.getPrompt(k);
         badge.hidden = true;
+        // Zurücksetzen speichert sofort, zählt also nicht als offene Änderung.
+        saved.prompts[k] = ta.value;
+        updateDirty();
       });
       return h('details', { class: 'prompt-block' }, h('summary', {}, label, ' ', badge), ta, h('div', { class: 'row-end' }, reset));
     });
 
-    const saveBtn = h('button', { type: 'submit', class: 'btn btn-primary' }, 'Speichern');
+    const saveBtn = h('button', { type: 'submit', class: 'btn btn-primary', disabled: true }, 'Speichern');
+
+    // Speichern ist nur aktiv, wenn sich etwas gegenüber dem gespeicherten Stand geändert hat.
+    const current = () => ({
+      name: name.value, ageGroup: ageGroup.value, age: age.value, key: key.value,
+      models: [mChat.value, mVision.value, mImage.value],
+      limits: [lCtx.value, lImg.value, lTok.value],
+      prompts: Object.fromEntries([...promptAreas].map(([k, { ta }]) => [k, ta.value])),
+    });
+    let saved = current();
+    const isDirty = () => JSON.stringify(current()) !== JSON.stringify(saved);
+    function updateDirty() {
+      const dirty = isDirty();
+      saveBtn.disabled = !dirty;
+      if (dirty) status.textContent = 'Noch nicht gespeichert.';
+      else if (status.textContent === 'Noch nicht gespeichert.') status.textContent = '';
+    }
 
     const form = h(
       'form',
@@ -227,6 +246,8 @@ export function createParents({ onChanged }) {
       h('div', { class: 'dialog-actions sticky-actions' }, status, saveBtn),
     );
     key.id = 'set-key';
+    form.addEventListener('input', updateDirty);
+    form.addEventListener('change', updateDirty);
 
     form.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -250,7 +271,9 @@ export function createParents({ onChanged }) {
         settings.setPrompt(k, ta.value);
         badge.hidden = !settings.isPromptCustomized(k);
       }
-      status.textContent = settings.isConfigured() ? 'Gespeichert.' : 'Gespeichert. Es fehlt noch der API-Key.';
+      saved = current();
+      saveBtn.disabled = true;
+      status.textContent = settings.isConfigured() ? '✓ Gespeichert.' : '✓ Gespeichert. Es fehlt noch der API-Key.';
     });
 
     body.replaceChildren(form, renderPinChange(), renderDiagnosis(), renderDanger());
