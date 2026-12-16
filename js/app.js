@@ -239,8 +239,9 @@ async function send(text, images) {
     composer.setBusy(false);
     refreshSidebar();
     chatView.setIntroNote(paintNote());
-    // OpenRouter verbucht Kosten mit kurzer Verzögerung.
-    setTimeout(refreshBudget, 2000);
+    // OpenRouter verbucht Kosten mit Verzögerung (bei Bildern länger), daher zweimal.
+    setTimeout(refreshBudget, 3000);
+    setTimeout(refreshBudget, 20000);
     composer.focus();
   }
 }
