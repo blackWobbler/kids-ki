@@ -321,7 +321,7 @@ try {
     await click('.mode-card[data-mode="paint"]');
     await waitFor('!document.getElementById("composer").hidden');
     const intro = await text('.chat-intro');
-    if (!intro.includes('100 Fragen') || !intro.includes('noch 10 Bilder')) throw new Error('Einleitung: ' + intro);
+    if (!intro.includes('40 Fragen') || !intro.includes('noch 10 Bilder')) throw new Error('Einleitung: ' + intro);
     if ((await evaluate('return document.getElementById("composer-input").placeholder')) !== 'Was soll ich malen?') throw new Error('Platzhalter');
     if (await evaluate('return document.getElementById("photo-btn").hidden')) throw new Error('Vorlage-Foto nicht möglich');
     await type('#composer-input', 'Ein Drache im Schnee');

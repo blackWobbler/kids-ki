@@ -388,7 +388,7 @@ test('Einstellungen: leeres gespeichertes Modell fällt auf Standard zurück', (
   mem.setItem('kki.settings', JSON.stringify({ models: { chat: 'x/y', image: '' } }));
   const s = settings.getSettings();
   eq(s.models.chat, 'x/y');
-  eq(s.models.image, 'google/gemini-nano-banana-3');
+  eq(s.models.image, 'microsoft/mai-image-2.7-flash');
 });
 
 test('Prompts: eigene Version und Zurücksetzen', () => {

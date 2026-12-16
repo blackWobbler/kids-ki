@@ -107,7 +107,7 @@ Modi in Version 1:
 | Schreiben & Geschichten | Kreativer Schreibpartner, gibt Feedback statt fertiger Aufsätze für die Schule | nein |
 | Fragen & Quatschen | Freundlicher Gesprächspartner für Wissen und Alltagsfragen | ja |
 
-| Bilder malen | Malt ein Bild pro Nachricht über `POST /api/v1/images` (Standard `google/gemini-nano-banana-3`, ca. 3–4 Cent). „Mach ihn blau“ schickt das zuletzt gemalte Bild als Vorlage mit. Hinweis auf die Kosten in der Einleitung, Zähler „Heute kannst du noch n Bilder malen“, Knopf „Bild speichern“. Tageslimit (Standard 10, 0 blendet den Modus aus). Der Prompt `mode.paint` wird dem Wunsch vorangestellt (keine Gewalt, keine echten Personen verändern). | ja (Vorlage) |
+| Bilder malen | Malt ein Bild pro Nachricht über `POST /api/v1/images` (Standard `microsoft/mai-image-2.7-flash` über Azure, ca. 1–1,3 Cent; Alternative `google/gemini-nano-banana-3` über Vertex, 3,9 Cent). „Mach ihn blau“ schickt das zuletzt gemalte Bild als Vorlage mit. Hinweis auf die Kosten in der Einleitung, Zähler „Heute kannst du noch n Bilder malen“, Knopf „Bild speichern“. Tageslimit (Standard 10, 0 blendet den Modus aus). Der Prompt `mode.paint` wird dem Wunsch vorangestellt (keine Gewalt, keine echten Personen verändern). | ja (Vorlage) |
 
 Der Modus wird beim Start eines Chats gewählt und ist pro Chat fest. Ein Moduswechsel startet einen neuen Chat.
 
@@ -240,9 +240,13 @@ Geklärt: Attribution-Header, Fehlercodes (Budget = 403 mit `limit_source`), Key
 
 Geklärt im Live-Test (16.12.2026):
 
+- Malen: `google/gemini-nano-banana-3` 3,9 Cent / 13 s, `microsoft/mai-image-2.7-flash` 1,05 Cent / 12 s bei vergleichbarer Qualität; Verändern mit Vorlage („Mach ihn rosa“) klappt bei MAI sauber (1,3 Cent). MAI ist Standard.
+- OpenRouter ist Prepaid: Das Key-Limit ist nur eine Obergrenze, das Konto braucht gekauftes Guthaben (sonst 402 „never purchased credits“, bei Bildern sofort). Auf Guthabenkäufe kommen 19 % MwSt.
+- Das Restguthaben in `GET /api/v1/key` aktualisiert sich bei Bildern mit Verzögerung (> 3 s).
+
 - `openrouter/auto` wählt auch bei Fotos das billigste Modell (`openai/gpt-6-luna`), das Handschrift unzuverlässig liest. Foto-Modell fest auf `openai/gpt-6.2-sol` gestellt: alle Aufgaben korrekt gelesen, ca. 0,005 $ pro Foto-Frage.
 - `reasoning: { effort: 'low' }` wirkt bei Claude als Einschalter mit mind. 1024 Tokens Budget. Parameter entfernt.
 
 Noch offen (nur mit echtem Key testbar):
 
-- Malen live testen: Qualität und echte Kosten von `google/gemini-nano-banana-3` gegen `microsoft/mai-image-2.7-flash` (Azure). Wie meldet die Bild-API abgelehnte Wünsche genau?
+- Wie meldet die Bild-API abgelehnte Wünsche genau? (Abbildung auf „Dieses Bild kann ich leider nicht malen“ ist geraten.)

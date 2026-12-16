@@ -23,7 +23,7 @@ export const TEXTS = Object.freeze({
   },
   imageContextPlaceholder: '[Foto von vorhin]',
   paint: {
-    costHint: 'Gut zu wissen: Ein Bild kostet viel mehr KI-Guthaben als eine Frage, ungefähr so viel wie 100 Fragen.',
+    costHint: 'Gut zu wissen: Ein Bild kostet viel mehr KI-Guthaben als eine Frage, ungefähr so viel wie 40 Fragen.',
     left: 'Heute kannst du noch {n} Bilder malen.',
     leftOne: 'Heute kannst du noch 1 Bild malen.',
     none: 'Für heute sind deine Bilder aufgebraucht.',

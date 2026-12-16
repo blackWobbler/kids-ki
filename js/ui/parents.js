@@ -250,7 +250,7 @@ export function createParents({ onChanged }) {
           field('set-ltok', 'Max. Antwortlänge (Tokens)', lTok, `Standard: ${DEFAULT_LIMITS.maxTokens}`),
         ),
         h('div', { class: 'row' },
-          field('set-lpics', 'Bilder pro Tag', lPics, `Standard: ${DEFAULT_LIMITS.imagesPerDay}. 0 schaltet Malen ab. Ein Bild kostet ca. 3–4 Cent.`),
+          field('set-lpics', 'Bilder pro Tag', lPics, `Standard: ${DEFAULT_LIMITS.imagesPerDay}. 0 schaltet Malen ab. Ein Bild kostet ca. 1 Cent.`),
         ),
       ),
       h('fieldset', {}, h('legend', {}, 'Anweisungen an die KI'), h('p', { class: 'hint-text' }, 'Platzhalter: {name} und {alter}.'), ...promptBlocks),

@@ -15,8 +15,9 @@ export const DEFAULT_MODELS = Object.freeze({
   chat: 'openrouter/auto',
   // auto wählte im Live-Test für Fotos ein billiges Modell mit Lesefehlern bei Handschrift.
   vision: 'openai/gpt-6.2-sol',
-  // Über Google Vertex (erlaubter Anbieter), kann auch Vorlagen verändern. Ca. 3–4 Cent pro Bild.
-  image: 'google/gemini-nano-banana-3',
+  // Über Azure. Live-Test: gleiche Qualität wie google/gemini-nano-banana-3 (3,9 Cent),
+  // aber ca. 1–1,3 Cent pro Bild, und „Mach ihn rosa“ verändert die Vorlage sauber.
+  image: 'microsoft/mai-image-2.7-flash',
 });
 
 export const DEFAULT_LIMITS = Object.freeze({

@@ -4,11 +4,11 @@ Kindgerechte Chat-App für OpenRouter. Rein statisch, kein Backend, kein Build-S
 
 ## 1. OpenRouter einrichten (pro Kind ein Key)
 
-1. Guthaben aufladen.
+1. Guthaben aufladen (Prepaid; das Key-Limit allein reicht nicht, auf Käufe kommt MwSt.).
 2. Pro Kind einen API-Key anlegen.
 3. Unter Guardrails jedem Key zuweisen:
    - **Budget:** z. B. 3 $ pro Monat oder 1 $ pro Woche.
-   - **Modell-Zugriff:** „Only Allow…“ mit einer kurzen Liste bekannter Anbieter. Mindestens ein Modell muss Bilder verstehen (für Fotos von Arbeitsblättern), und das Bild-Modell für den Malen-Modus muss erlaubt sein (Standard `google/gemini-nano-banana-3` über Google Vertex).
+   - **Modell-Zugriff:** „Only Allow…“ mit einer kurzen Liste bekannter Anbieter. Mindestens ein Modell muss Bilder verstehen (für Fotos von Arbeitsblättern), und das Bild-Modell für den Malen-Modus muss erlaubt sein (Standard `microsoft/mai-image-2.7-flash` über Azure).
    - **Datenschutz:** Training ausschließen, Zero Data Retention wo möglich.
 
 ## 2. Lokal ausprobieren
