@@ -57,7 +57,7 @@ export function createChatView() {
     pending.clear();
     list = h('ol', { class: 'messages', role: 'log', 'aria-label': 'Chatverlauf' });
     const extra = mode.capabilities.imageOut
-      ? [h('p', { class: 'chat-intro-hint' }, TEXTS.paint.costHint), (introNote = h('p', { class: 'chat-intro-hint chat-intro-left' }, note))]
+      ? [h('p', { class: 'chat-intro-hint' }, TEXTS.paint.costHint), h('p', { class: 'chat-intro-hint' }, TEXTS.paint.formatHint), (introNote = h('p', { class: 'chat-intro-hint chat-intro-left' }, note))]
       : ((introNote = null), []);
     const intro = h('div', { class: 'chat-intro', dataset: { mode: mode.id } },
       h('img', { src: mode.icon, alt: '', width: 40, height: 40 }),

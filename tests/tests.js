@@ -330,6 +330,7 @@ test('Malen: Bild speichern, Tageslimit, letztes Bild als Vorlage', async () => 
     assert(bodies[0].prompt.includes('Ein grüner Drache') && bodies[0].prompt.includes('Keine echten Personen'), bodies[0].prompt);
     assert(!bodies[0].prompt.includes('{alter}') && bodies[0].prompt.includes('10 Jahre'), 'Platzhalter');
     eq(bodies[0].input_references, undefined, 'erstes Bild ohne Vorlage');
+    eq(bodies[0].aspect_ratio, 'auto', 'MAI-Standard: Format wählt das Modell');
     eq((await store.getChat(chat.id)).title, 'Ein grüner Drache');
     eq(settings.imagesLeftToday(), 1);
 
@@ -347,6 +348,16 @@ test('Malen: Bild speichern, Tageslimit, letztes Bild als Vorlage', async () => 
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test('Malen: Format-Wörter im Wunsch', () => {
+  const f = chatService.aspectFromWish;
+  eq(f('Ein Drache im Querformat', 'microsoft/mai-image-2.7-flash'), '16:9');
+  eq(f('Panorama vom Meer', 'google/gemini-nano-banana-3'), '16:9');
+  eq(f('Ein Leuchtturm als Hochformat', 'x'), '3:4');
+  eq(f('Bitte quadratisch', 'x'), '1:1');
+  eq(f('Ein Vogel hoch oben am Himmel', 'microsoft/mai-image-2.7-flash'), 'auto', '„hoch“ allein ist kein Format');
+  eq(f('Ein Vogel hoch oben am Himmel', 'google/gemini-nano-banana-3'), undefined);
 });
 
 test('Malen: Fehler vom Anbieter -> kindgerechte Meldung, zählt nicht', async () => {

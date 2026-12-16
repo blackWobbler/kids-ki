@@ -306,16 +306,18 @@ export async function getKeyInfo(apiKey, { fetchImpl, signal } = {}) {
  * @param {string} o.model
  * @param {string} o.prompt
  * @param {string[]} [o.references] Vorlagen als Data-URLs
+ * @param {string} [o.aspectRatio] z. B. '16:9', '3:4', '1:1', 'auto'
  * @param {AbortSignal} [o.signal]
  * @param {Function} [o.fetchImpl] nur für Tests
  * @returns {Promise<{blob: Blob|null, aborted: boolean, cost: number|null, provider: string|null}>}
  * @throws {ApiError}
  */
-export async function generateImage({ apiKey, model, prompt, references = [], signal, fetchImpl }) {
+export async function generateImage({ apiKey, model, prompt, references = [], aspectRatio, signal, fetchImpl }) {
   const doFetch = fetchImpl || globalThis.fetch.bind(globalThis);
   // Keine Größenangaben: Die Modelle wählen ihren Standard (Gemini: 1K), und
   // nicht jedes Modell akzeptiert dieselben Felder.
   const body = { model, prompt, n: 1 };
+  if (aspectRatio) body.aspect_ratio = aspectRatio;
   if (references.length) {
     body.input_references = references.map((url) => ({ type: 'image_url', image_url: { url } }));
   }

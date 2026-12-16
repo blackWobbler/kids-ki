@@ -143,6 +143,21 @@ async function run({ chat, text, images, onUpdate, signal }) {
  * Malen: ein Bild pro Nachricht. Vorlage ist ein mitgeschicktes Foto, sonst das
  * zuletzt gemalte Bild dieses Chats (so funktioniert „Mach den Drachen blau“).
  */
+/**
+ * Format aus dem Wunsch: Das Kind schreibt einfach „im Querformat“ o. Ä.
+ * Bewusst nur eindeutige Wörter („hoch“ allein steckt z. B. in „hoch oben“).
+ * Werte, die sowohl MAI als auch Gemini-Bildmodelle akzeptieren.
+ */
+export function aspectFromWish(text, model = '') {
+  const t = String(text || '').toLowerCase();
+  if (/querformat|quer-format|breitbild|panorama|landscape/.test(t)) return '16:9';
+  if (/hochformat|hoch-format|hochkant|portrait/.test(t)) return '3:4';
+  if (/quadratisch|quadrat\b|square/.test(t)) return '1:1';
+  // Sonst wählt das Modell. „auto“ steht nur bei MAI in der Liste erlaubter
+  // Werte; Gemini-Modelle bekommen gar keine Angabe (dort wählt das Modell ohnehin).
+  return model.startsWith('microsoft/') ? 'auto' : undefined;
+}
+
 async function paint({ settings, mode, history, userMsg, clean, signal, finish }) {
   const model = settings.models[mode.modelKey];
   if (imagesLeftToday() <= 0) {
@@ -168,7 +183,7 @@ async function paint({ settings, mode, history, userMsg, clean, signal, finish }
       : '\nÄndere das mitgeschickte Bild so, wie es der Wunsch sagt. Behalte alles andere bei.';
   const prompt = `${fillPlaceholders(getPrompt(mode.promptKey), settings.profile).trim()}\n\nWunsch von ${name}: ${wish}${how}`;
   try {
-    const res = await generateImage({ apiKey: settings.apiKey, model, prompt, references, signal });
+    const res = await generateImage({ apiKey: settings.apiKey, model, prompt, references, aspectRatio: aspectFromWish(clean, model), signal });
     if (res.aborted) return finish({ status: 'aborted', parts: [], meta: { model } });
     const blobId = await store.putBlob(res.blob);
     countImage();
