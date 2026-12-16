@@ -332,7 +332,39 @@ try {
     await waitFor('document.querySelector(".chat-intro-left").textContent.includes("noch 9 Bilder")');
     const req = await evaluate('return window.__mock.requests.filter(r => r.url.endsWith("/images")).pop()');
     if (!req.body.prompt.includes('Ein Drache im Schnee')) throw new Error('Prompt');
+    if (req.body.input_references) throw new Error('erstes Bild mit Vorlage');
     await shot('08-malen');
+  });
+
+  await step('Malen: neuer Wunsch ohne Vorlage, „Dieses Bild ändern“ mit Vorlage', async () => {
+    const imgReqs = () => evaluate('return window.__mock.requests.filter(r => r.url.endsWith("/images"))');
+    await type('#composer-input', 'Eine Geisterburg');
+    await click('#send-btn');
+    await waitFor('document.querySelectorAll(".msg-image-out").length === 2', 6000);
+    let reqs = await imgReqs();
+    if (reqs[reqs.length - 1].body.input_references) throw new Error('neuer Wunsch hat alte Vorlage bekommen');
+    await waitFor('!document.getElementById("send-btn").classList.contains("is-stop")', 3000);
+    await click('.edit-btn');
+    await waitFor('document.querySelector(".preview-edit img") && document.querySelector(".preview-edit img").src.startsWith("blob:")');
+    if ((await evaluate('return document.getElementById("composer-input").placeholder')) !== 'Was soll ich an dem Bild ändern?') throw new Error('Platzhalter Ändern');
+    await shot('09-aendern');
+    await type('#composer-input', 'Mach ihn rosa');
+    await click('#send-btn');
+    await waitFor('document.querySelectorAll(".msg-image-out").length === 3', 6000);
+    reqs = await imgReqs();
+    const last = reqs[reqs.length - 1].body;
+    if (!last.input_references || last.input_references.length !== 1) throw new Error('keine Vorlage beim Ändern');
+    if (await evaluate('return Boolean(document.querySelector(".preview-edit"))')) throw new Error('Änderungs-Chip bleibt stehen');
+    if (!(await evaluate('return Boolean(document.querySelector(".msg-user .msg-ref img"))'))) throw new Error('Vorschau im Verlauf fehlt');
+  });
+
+  await step('English Chat: Karte, Platzhalter', async () => {
+    await click('#new-chat');
+    await waitFor('document.querySelector(".mode-card[data-mode=english]")');
+    if ((await evaluate('return document.querySelectorAll(".mode-card").length')) !== 5) throw new Error('nicht 5 Kacheln');
+    await shot('10-start-5');
+    await click('.mode-card[data-mode="english"]');
+    if ((await evaluate('return document.getElementById("composer-input").placeholder')) !== 'Write in English…') throw new Error('Platzhalter');
   });
 
   if (errors.length) results.push('\nBrowser-Fehler:\n' + errors.map((e) => '  ' + e).join('\n'));

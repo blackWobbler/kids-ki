@@ -23,7 +23,7 @@ const appEl = document.getElementById('app');
 const modeLabel = document.getElementById('mode-label');
 const toggleBtn = document.getElementById('toggle-sidebar');
 
-const chatView = createChatView();
+const chatView = createChatView({ onEditImage: (blobId, url) => composer.setEditTarget({ blobId, url }) });
 const composer = createComposer({ onSend: send, onStop: stop });
 const sidebar = createSidebar({
   onSelect: openChat,
@@ -202,7 +202,7 @@ function refreshAfterSettings() {
 
 // ---------- Senden ----------
 
-async function send(text, images) {
+async function send(text, images, editBlobId) {
   if (state.run) return;
   if (!settings.isConfigured()) {
     composer.say(TEXTS.errors.notConfigured);
@@ -221,6 +221,7 @@ async function send(text, images) {
       chat: state.chat,
       text,
       images,
+      editBlobId,
       onUpdate: ({ type, message }) => {
         if (!isCurrent()) return;
         if (type === 'user' || type === 'start') chatView.addMessage(message);

@@ -28,18 +28,19 @@ export function errorTextFor(kind) {
  * @param {object} o.chat           Chat-Objekt aus dem Store
  * @param {string} o.text           Eingabe des Kindes
  * @param {Blob[]} [o.images]       bereits komprimierte Fotos (images.compressImage)
+ * @param {string} [o.editBlobId]   Malen: dieses gemalte Bild soll verändert werden
  * @param {(ev: {type, message}) => void} [o.onUpdate]
  *        type: 'user' (Kind-Nachricht gespeichert), 'start' (Antwort beginnt),
  *              'delta' (neuer Text), 'end' (fertig, abgebrochen oder Fehler)
  * @returns {{ abort: () => void, done: Promise<object> }}  done liefert die finale KI-Nachricht
  */
-export function sendMessage({ chat, text, images = [], onUpdate = () => {} }) {
+export function sendMessage({ chat, text, images = [], editBlobId = null, onUpdate = () => {} }) {
   const controller = new AbortController();
-  const done = run({ chat, text, images, onUpdate, signal: controller.signal });
+  const done = run({ chat, text, images, editBlobId, onUpdate, signal: controller.signal });
   return { abort: () => controller.abort(), done };
 }
 
-async function run({ chat, text, images, onUpdate, signal }) {
+async function run({ chat, text, images, editBlobId, onUpdate, signal }) {
   const settings = getSettings();
   const mode = getMode(chat.modeId);
   if (!mode || !mode.enabled) throw new Error('Modus nicht verfügbar');
@@ -52,6 +53,8 @@ async function run({ chat, text, images, onUpdate, signal }) {
   if (mode.capabilities.imageIn) {
     for (const blob of images) parts.push({ type: 'image_in', blobId: await store.putBlob(blob) });
   }
+  // Malen: Verweis auf das Bild, das verändert werden soll (wird im Verlauf als Vorschau gezeigt).
+  if (mode.transport === 'image' && editBlobId) parts.push({ type: 'image_ref', blobId: editBlobId });
   if (!parts.length) throw new Error('Leere Nachricht');
 
   const history = await store.getMessages(chat.id);
@@ -81,7 +84,7 @@ async function run({ chat, text, images, onUpdate, signal }) {
   if (!settings.apiKey) {
     return finish({ status: 'error', meta: { errorKind: 'config' } });
   }
-  if (painting) return paint({ settings, mode, history, userMsg, clean, signal, finish });
+  if (painting) return paint({ settings, mode, userMsg, clean, signal, finish });
 
   // 3. Kontext bauen
   const { messages, hasImage } = await buildRequestMessages({
@@ -140,10 +143,6 @@ async function run({ chat, text, images, onUpdate, signal }) {
 }
 
 /**
- * Malen: ein Bild pro Nachricht. Vorlage ist ein mitgeschicktes Foto, sonst das
- * zuletzt gemalte Bild dieses Chats (so funktioniert „Mach den Drachen blau“).
- */
-/**
  * Format aus dem Wunsch: Das Kind schreibt einfach „im Querformat“ o. Ä.
  * Bewusst nur eindeutige Wörter („hoch“ allein steckt z. B. in „hoch oben“).
  * Werte, die sowohl MAI als auch Gemini-Bildmodelle akzeptieren.
@@ -158,17 +157,20 @@ export function aspectFromWish(text, model = '') {
   return model.startsWith('microsoft/') ? 'auto' : undefined;
 }
 
-async function paint({ settings, mode, history, userMsg, clean, signal, finish }) {
+/**
+ * Malen: ein Bild pro Nachricht. Standard ist immer ein NEUES Bild. Vorlagen nur,
+ * wenn das Kind sie ausdrücklich wählt: „Dieses Bild ändern“ (image_ref) oder ein
+ * eigenes Foto (image_in). Früher wurde automatisch das letzte Bild mitgeschickt;
+ * dann veränderte auch ein ganz neuer Wunsch das alte Bild.
+ */
+async function paint({ settings, mode, userMsg, clean, signal, finish }) {
   const model = settings.models[mode.modelKey];
   if (imagesLeftToday() <= 0) {
     return finish({ status: 'error', parts: [], meta: { errorKind: 'imageLimit' } });
   }
+  const editIds = userMsg.parts.filter((p) => p.type === 'image_ref').map((p) => p.blobId);
   const uploaded = userMsg.parts.filter((p) => p.type === 'image_in').map((p) => p.blobId);
-  let refIds = uploaded;
-  if (!refIds.length) {
-    const last = [...history].reverse().find((m) => m.role === 'assistant' && m.parts.some((p) => p.type === 'image_out'));
-    if (last) refIds = [last.parts.find((p) => p.type === 'image_out').blobId];
-  }
+  const refIds = [...editIds, ...uploaded];
   const references = [];
   for (const id of refIds) {
     const b = await store.getBlob(id);
@@ -176,11 +178,13 @@ async function paint({ settings, mode, history, userMsg, clean, signal, finish }
   }
   const name = settings.profile.name || 'das Kind';
   const wish = clean || 'Mach aus der Vorlage ein schönes, buntes Bild.';
-  const how = !references.length
-    ? ''
-    : uploaded.length
-      ? '\nNutze das mitgeschickte Bild als Vorlage.'
-      : '\nÄndere das mitgeschickte Bild so, wie es der Wunsch sagt. Behalte alles andere bei.';
+  let how = '';
+  if (editIds.length && references.length) {
+    how = '\nÄndere das (erste) mitgeschickte Bild so, wie es der Wunsch sagt. Behalte alles andere bei, auch den Stil.';
+    if (references.length > 1) how += ' Die weiteren Bilder sind nur Ideen oder Vorlagen.';
+  } else if (references.length) {
+    how = '\nNutze das mitgeschickte Bild als Vorlage.';
+  }
   const rules = [getPrompt(mode.promptKey), getPrompt('paint.' + settings.profile.ageGroup)]
     .map((t) => fillPlaceholders(t, settings.profile).trim())
     .filter(Boolean)

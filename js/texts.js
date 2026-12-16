@@ -24,13 +24,16 @@ export const TEXTS = Object.freeze({
   imageContextPlaceholder: '[Foto von vorhin]',
   paint: {
     costHint: 'Gut zu wissen: Ein Bild kostet viel mehr KI-Guthaben als eine Frage, ungefähr so viel wie 40 Fragen.',
-    formatHint: 'Tipp: Schreib „im Querformat“ oder „im Hochformat“ dazu, wenn du ein bestimmtes Format willst.',
+    formatHint: 'Tipps: Schreib „im Querformat“ oder „im Hochformat“ dazu, wenn du ein bestimmtes Format willst. Mit „Dieses Bild ändern“ unter einem Bild malst du daran weiter.',
+    edit: 'Dieses Bild ändern',
+    editing: 'Wird geändert:',
+    editRemove: 'Nicht ändern, neues Bild malen',
+    placeholderEdit: 'Was soll ich an dem Bild ändern?',
     left: 'Heute kannst du noch {n} Bilder malen.',
     leftOne: 'Heute kannst du noch 1 Bild malen.',
     none: 'Für heute sind deine Bilder aufgebraucht.',
     painting: 'Ich male…',
     save: 'Bild speichern',
-    placeholder: 'Was soll ich malen?',
   },
   budget: {
     title: 'KI-Guthaben',

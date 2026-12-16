@@ -41,7 +41,9 @@ export const PIN = Object.freeze({
   iterations: 100000, // PBKDF2-SHA-256
 });
 
+// Die Altersstufe ergibt sich aus dem Alter (bis maxAge -> kind, darüber teen).
+// Sie wählt die Prompt-Bausteine age.* und paint.*.
 export const AGE_GROUPS = Object.freeze({
-  kind: { label: 'Kind (ca. 8–11 Jahre)', defaultAge: 10 },
-  teen: { label: 'Jugendlich (ca. 12–15 Jahre)', defaultAge: 14 },
+  kind: { label: 'Kind', maxAge: 11, defaultAge: 10 },
+  teen: { label: 'Jugendlich', maxAge: 99, defaultAge: 14 },
 });

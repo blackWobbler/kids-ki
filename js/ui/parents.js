@@ -144,12 +144,14 @@ export function createParents({ onChanged }) {
 
     // Profil
     const name = h('input', { type: 'text', maxlength: '30', autocomplete: 'off', value: s.profile.name });
-    const ageGroup = h(
-      'select',
-      {},
-      Object.entries(AGE_GROUPS).map(([k, g]) => h('option', { value: k, selected: k === s.profile.ageGroup }, g.label)),
-    );
-    const age = h('input', { type: 'number', min: '6', max: '18', value: String(s.profile.age) });
+    const age = h('input', { type: 'number', min: '6', max: '18', value: String(s.profile.age), id: 'set-age', class: 'age-input' });
+    const ageHint = h('p', { class: 'hint-text' });
+    const showAgeGroup = () => {
+      const g = AGE_GROUPS[settings.ageGroupFor(age.value)];
+      ageHint.textContent = `Ton und Malstil: ${g.label} (bis ${AGE_GROUPS.kind.maxAge} Jahre Kind, ab ${AGE_GROUPS.kind.maxAge + 1} Jugendlich).`;
+    };
+    age.addEventListener('input', showAgeGroup);
+    showAgeGroup();
 
     // OpenRouter
     const key = h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', value: s.apiKey, class: 'mono' });
@@ -215,7 +217,7 @@ export function createParents({ onChanged }) {
 
     // Speichern ist nur aktiv, wenn sich etwas gegenüber dem gespeicherten Stand geändert hat.
     const current = () => ({
-      name: name.value, ageGroup: ageGroup.value, age: age.value, key: key.value,
+      name: name.value, age: age.value, key: key.value,
       models: [mChat.value, mVision.value, mImage.value],
       limits: [lCtx.value, lImg.value, lTok.value, lPics.value],
       prompts: Object.fromEntries([...promptAreas].map(([k, { ta }]) => [k, ta.value])),
@@ -234,7 +236,7 @@ export function createParents({ onChanged }) {
       { class: 'settings', novalidate: true },
       h('fieldset', {}, h('legend', {}, 'Kind'),
         field('set-name', 'Vorname', name),
-        h('div', { class: 'row' }, field('set-agegroup', 'Altersstufe', ageGroup), field('set-age', 'Alter', age)),
+        h('div', { class: 'field' }, h('label', { for: 'set-age' }, 'Alter'), age, ageHint),
       ),
       h('fieldset', {}, h('legend', {}, 'OpenRouter'),
         h('div', { class: 'field' }, h('label', { for: 'set-key' }, 'API-Key'), h('div', { class: 'input-with-btn' }, key, eye)),
@@ -274,7 +276,7 @@ export function createParents({ onChanged }) {
       }
       settings.updateSettings({
         apiKey: key.value,
-        profile: { name: nm, ageGroup: ageGroup.value, age: Number(age.value) || AGE_GROUPS[ageGroup.value].defaultAge },
+        profile: { name: nm, age: Number(age.value) || AGE_GROUPS.kind.defaultAge },
         models: {
           chat: mChat.value.trim() || DEFAULT_MODELS.chat,
           vision: mVision.value.trim() || DEFAULT_MODELS.vision,

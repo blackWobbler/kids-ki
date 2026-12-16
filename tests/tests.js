@@ -265,8 +265,8 @@ test('Kontext: Modus ohne Foto-Fähigkeit schickt keine Bilder', async () => {
 
 // ---------------- Modi ----------------
 
-test('Modi: vier aktiv, Malen über die Bild-API', () => {
-  eq(enabledModes().map((m) => m.id), ['homework', 'writing', 'chat', 'paint']);
+test('Modi: fünf aktiv, Malen über die Bild-API', () => {
+  eq(enabledModes().map((m) => m.id), ['homework', 'writing', 'chat', 'english', 'paint']);
   const paint = getMode('paint');
   eq([paint.enabled, paint.transport, paint.capabilities.imageOut, paint.capabilities.imageIn], [true, 'image', true, true]);
   for (const m of MODES) assert(DEFAULT_PROMPTS[m.promptKey], 'Prompt fehlt: ' + m.promptKey);
@@ -310,9 +310,9 @@ test('Bild-API: Ablehnung, leere Antwort, Budget, vorübergehend', async () => {
   eq(new ApiError('imageBlocked').userMessage, TEXTS.errors.imageBlocked);
 });
 
-test('Malen: Bild speichern, Tageslimit, letztes Bild als Vorlage', async () => {
+test('Malen: Bild speichern, Tageslimit, Vorlage nur auf Wunsch', async () => {
   settings._setStorage(memStorage());
-  settings.updateSettings({ apiKey: 'sk-test', profile: { name: 'Mia', ageGroup: 'kind', age: 10 }, limits: { imagesPerDay: 2 } });
+  settings.updateSettings({ apiKey: 'sk-test', profile: { name: 'Mia', ageGroup: 'kind', age: 10 }, limits: { imagesPerDay: 3 } });
   await store.clearAll();
   const realFetch = globalThis.fetch;
   const bodies = [];
@@ -321,7 +321,7 @@ test('Malen: Bild speichern, Tageslimit, letztes Bild als Vorlage', async () => 
     return jsonResponse({ data: [{ b64_json: PNG_1PX, media_type: 'image/png' }], usage: { cost: 0.04 } }, 200)();
   };
   try {
-    eq(settings.imagesLeftToday(), 2);
+    eq(settings.imagesLeftToday(), 3);
     const chat = await chatService.startChat('paint');
     const r1 = await chatService.sendMessage({ chat, text: 'Ein grüner Drache' }).done;
     eq(r1.status, 'done');
@@ -333,19 +333,27 @@ test('Malen: Bild speichern, Tageslimit, letztes Bild als Vorlage', async () => 
     eq(bodies[0].input_references, undefined, 'erstes Bild ohne Vorlage');
     eq(bodies[0].aspect_ratio, 'auto', 'MAI-Standard: Format wählt das Modell');
     eq((await store.getChat(chat.id)).title, 'Ein grüner Drache');
+    eq(settings.imagesLeftToday(), 2);
+
+    const r2 = await chatService.sendMessage({ chat, text: 'Mach ihn blau', editBlobId: r1.parts[0].blobId }).done;
+    eq(r2.status, 'done');
+    eq(bodies[1].input_references.length, 1, 'gewähltes Bild als Vorlage');
+    assert(bodies[1].input_references[0].image_url.url.startsWith('data:image/png;base64,'));
+    assert(bodies[1].prompt.includes('Ändere das (erste) mitgeschickte Bild'), bodies[1].prompt);
+    const msgs = await store.getMessages(chat.id);
+    eq(msgs[2].parts.map((p) => p.type), ['text', 'image_ref'], 'Verweis im Verlauf');
     eq(settings.imagesLeftToday(), 1);
 
-    const r2 = await chatService.sendMessage({ chat, text: 'Mach ihn blau' }).done;
-    eq(r2.status, 'done');
-    eq(bodies[1].input_references.length, 1, 'letztes Bild als Vorlage');
-    assert(bodies[1].input_references[0].image_url.url.startsWith('data:image/png;base64,'));
-    assert(bodies[1].prompt.includes('Ändere das mitgeschickte Bild'), bodies[1].prompt);
+    // Neuer Wunsch ohne „Dieses Bild ändern“: neues Bild, keine Vorlage
+    const r3 = await chatService.sendMessage({ chat, text: 'Eine Geisterburg' }).done;
+    eq(r3.status, 'done');
+    eq(bodies[2].input_references, undefined, 'neuer Wunsch ohne Vorlage');
     eq(settings.imagesLeftToday(), 0);
 
-    const r3 = await chatService.sendMessage({ chat, text: 'Noch eins' }).done;
-    eq(r3.status, 'error');
-    eq(chatService.noteFor(r3), TEXTS.errors.imageLimit);
-    eq(bodies.length, 2, 'nach dem Limit keine Anfrage mehr');
+    const r4 = await chatService.sendMessage({ chat, text: 'Noch eins' }).done;
+    eq(r4.status, 'error');
+    eq(chatService.noteFor(r4), TEXTS.errors.imageLimit);
+    eq(bodies.length, 3, 'nach dem Limit keine Anfrage mehr');
   } finally {
     globalThis.fetch = realFetch;
   }
@@ -422,6 +430,24 @@ test('Einstellungen: leeres gespeichertes Modell fällt auf Standard zurück', (
   const s = settings.getSettings();
   eq(s.models.chat, 'x/y');
   eq(s.models.image, 'microsoft/mai-image-2.7-flash');
+});
+
+test('Einstellungen: Altersstufe folgt dem Alter', () => {
+  settings._setStorage(memStorage());
+  eq(settings.updateSettings({ profile: { age: 11 } }).profile.ageGroup, 'kind');
+  eq(settings.updateSettings({ profile: { age: 12 } }).profile.ageGroup, 'teen');
+  // Alter Widerspruch aus früheren Versionen: Altersstufe teen, Alter 10 -> kind
+  const mem = memStorage();
+  settings._setStorage(mem);
+  mem.setItem('kki.settings', JSON.stringify({ profile: { name: 'A', ageGroup: 'teen', age: 10 } }));
+  eq(settings.getSettings().profile.ageGroup, 'kind');
+});
+
+test('English Chat: nur Englisch, Niveau nach Alter', () => {
+  const mode = getMode('english');
+  const sp = buildSystemPrompt({ getPrompt: (k) => DEFAULT_PROMPTS[k] || '', profile: { name: 'Lea', ageGroup: 'teen', age: 14 }, mode });
+  assert(sp.includes('ausschließlich auf Englisch') && sp.includes('geht der Deutsch-Regel oben vor'), sp);
+  assert(sp.includes('14 Jahren') || sp.includes('14 Jahre'), 'Alter eingesetzt');
 });
 
 test('Prompts: eigene Version und Zurücksetzen', () => {

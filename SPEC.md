@@ -70,7 +70,7 @@ In der App:
 
 ### Profil (eine Installation = ein Kind)
 
-Felder: Vorname, Altersstufe (`kind` ≈ 8 bis 11, `teen` ≈ 12 bis 15). Die Altersstufe steuert Ton, Sprachniveau und Vorsicht der System-Prompts.
+Felder: Vorname, Alter. Die Altersstufe ergibt sich aus dem Alter (bis 11 `kind`, ab 12 `teen`) und wählt die Prompt-Bausteine `age.*` und `paint.*`.
 
 ### Prompt-Aufbau
 
@@ -107,7 +107,8 @@ Modi in Version 1:
 | Schreiben & Geschichten | Kreativer Schreibpartner, gibt Feedback statt fertiger Aufsätze für die Schule | nein |
 | Fragen & Quatschen | Freundlicher Gesprächspartner für Wissen und Alltagsfragen | ja |
 
-| Bilder malen | Malt ein Bild pro Nachricht über `POST /api/v1/images` (Standard `microsoft/mai-image-2.7-flash` über Azure, ca. 1–1,3 Cent; Alternative `google/gemini-nano-banana-3` über Vertex, 3,9 Cent). „Mach ihn blau“ schickt das zuletzt gemalte Bild als Vorlage mit. Hinweis auf die Kosten in der Einleitung, Zähler „Heute kannst du noch n Bilder malen“, Knopf „Bild speichern“. Tageslimit (Standard 10, 0 blendet den Modus aus). Format: Wörter wie „Querformat“ (16:9), „Hochformat“ (3:4), „quadratisch“ (1:1) im Wunsch setzen `aspect_ratio`, sonst `auto` (nur MAI) bzw. Standard des Modells. MAI liefert fest 1024 px Kantenlänge; höhere Auflösung (z. B. zum Drucken) nur mit Nano Banana (teurer). Dem Wunsch vorangestellt werden `mode.paint` (Grundregeln: keine Gewalt, kein Blut, keine echten Personen verändern; genannter Stil wird übernommen) und `paint.kind` bzw. `paint.teen` (Standardstil und Grusel-Grenze je Altersstufe: Kinder fröhlich/Kinderbuch, nichts Gruseliges; Jugendliche nicht kindlich, leicht schaurige Fantasy erlaubt). Alle im Elternbereich editierbar. | ja (Vorlage) |
+| English Chat | Antwortet ausschließlich auf Englisch (geht der Deutsch-Regel vor), Niveau nach Alter (10 J. ≈ A1/A2, 14 J. ≈ B1), höchstens eine freundliche Korrektur pro Antwort, kurze Antworten | ja |
+| Bilder malen | Malt ein Bild pro Nachricht über `POST /api/v1/images` (Standard `microsoft/mai-image-2.7-flash` über Azure, ca. 1–1,3 Cent; Alternative `google/gemini-nano-banana-3` über Vertex, 3,9 Cent). Standard ist immer ein neues Bild. Unter jedem Bild „Dieses Bild ändern“: Der nächste Wunsch verändert genau dieses Bild (Teil `image_ref` in der Kind-Nachricht, Vorschau mit × im Eingabefeld). Eigene Fotos (Kamera-Knopf) gehen als Vorlage mit. Hinweis auf die Kosten in der Einleitung, Zähler „Heute kannst du noch n Bilder malen“, Knopf „Bild speichern“. Tageslimit (Standard 10, 0 blendet den Modus aus). Format: Wörter wie „Querformat“ (16:9), „Hochformat“ (3:4), „quadratisch“ (1:1) im Wunsch setzen `aspect_ratio`, sonst `auto` (nur MAI) bzw. Standard des Modells. MAI liefert fest 1024 px Kantenlänge; höhere Auflösung (z. B. zum Drucken) nur mit Nano Banana (teurer). Dem Wunsch vorangestellt werden `mode.paint` (Grundregeln: keine Gewalt, kein Blut, keine echten Personen verändern; genannter Stil wird übernommen) und `paint.kind` bzw. `paint.teen` (Standardstil und Grusel-Grenze je Altersstufe: Kinder fröhlich/Kinderbuch, nichts Gruseliges; Jugendliche nicht kindlich, leicht schaurige Fantasy erlaubt). Alle im Elternbereich editierbar. | ja (Vorlage) |
 
 Der Modus wird beim Start eines Chats gewählt und ist pro Chat fest. Ein Moduswechsel startet einen neuen Chat.
 

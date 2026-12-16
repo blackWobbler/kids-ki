@@ -22,6 +22,8 @@ export function createComposer({ onSend, onStop }) {
   setIcon(photoBtn, 'photo');
 
   let images = []; // { blob, url }
+  let editTarget = null; // Malen: { blobId, url } des Bildes, das geändert werden soll
+  let basePlaceholder = '';
   let busy = false;
   let allowImages = false;
   let processing = 0; // Fotos in Verarbeitung
@@ -50,7 +52,23 @@ export function createComposer({ onSend, onStop }) {
   }
 
   function renderPreviews() {
+    const editChip = editTarget
+      ? [
+          h(
+            'li',
+            { class: 'preview preview-edit' },
+            h('span', { class: 'preview-label' }, '✏️ ' + TEXTS.paint.editing),
+            h('img', { src: editTarget.url || '', alt: 'Bild, das geändert werden soll' }),
+            h(
+              'button',
+              { type: 'button', class: 'preview-remove', 'aria-label': TEXTS.paint.editRemove, title: TEXTS.paint.editRemove, onclick: () => setEditTarget(null) },
+              icon('close', 16),
+            ),
+          ),
+        ]
+      : [];
     previews.replaceChildren(
+      ...editChip,
       ...images.map((img, i) =>
         h(
           'li',
@@ -64,8 +82,15 @@ export function createComposer({ onSend, onStop }) {
         ),
       ),
     );
-    previews.hidden = images.length === 0;
+    previews.hidden = images.length === 0 && !editTarget;
+    input.placeholder = editTarget ? TEXTS.paint.placeholderEdit : basePlaceholder;
     updateSend();
+  }
+
+  function setEditTarget(target) {
+    editTarget = target;
+    renderPreviews();
+    input.focus();
   }
 
   function removeImage(i) {
@@ -105,6 +130,7 @@ export function createComposer({ onSend, onStop }) {
   function clear() {
     images.forEach((i) => URL.revokeObjectURL(i.url));
     images = [];
+    editTarget = null;
     input.value = '';
     autosize();
     renderPreviews();
@@ -117,10 +143,12 @@ export function createComposer({ onSend, onStop }) {
     if (busy) return onStop();
     const text = input.value.trim();
     if ((!text && !images.length) || processing) return;
+    if (editTarget && !text) return say('Schreib dazu, was ich ändern soll.');
     const blobs = images.map((i) => i.blob);
+    const editBlobId = editTarget ? editTarget.blobId : null;
     say('');
     clear();
-    onSend(text, blobs);
+    onSend(text, blobs, editBlobId);
   });
 
   input.addEventListener('keydown', (e) => {
@@ -186,13 +214,10 @@ export function createComposer({ onSend, onStop }) {
     setMode(mode) {
       allowImages = Boolean(mode && mode.capabilities.imageIn);
       photoBtn.hidden = !allowImages;
-      input.placeholder =
-        mode && mode.capabilities.imageOut
-          ? TEXTS.paint.placeholder
-          : mode && mode.id === 'writing'
-            ? 'Worüber wollen wir schreiben?'
-            : 'Schreib hier deine Frage…';
+      basePlaceholder = (mode && mode.placeholder) || 'Schreib hier deine Frage…';
+      editTarget = null;
       if (!allowImages && images.length) clear();
+      else renderPreviews();
     },
     setBusy(b) {
       busy = b;
@@ -209,5 +234,6 @@ export function createComposer({ onSend, onStop }) {
     },
     say,
     clear,
+    setEditTarget,
   };
 }

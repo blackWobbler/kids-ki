@@ -6,7 +6,7 @@ import { noteFor } from '../chat-service.js';
 import { getBlob } from '../store.js';
 import { TEXTS } from '../texts.js';
 
-export function createChatView() {
+export function createChatView({ onEditImage = () => {} } = {}) {
   const root = document.getElementById('chat');
   const blobUrls = new BlobUrls();
   let list = null;
@@ -103,20 +103,29 @@ export function createChatView() {
       const note = noteFor(msg);
       if (note) bubble.appendChild(h('p', { class: 'msg-note' }, note));
       if (text && msg.status !== 'streaming') bubble.appendChild(copyButton(text));
-      for (const p of msg.parts) if (p.type === 'image_out') bubble.appendChild(saveButton(p.blobId, msg.createdAt));
+      const outs = msg.parts.filter((p) => p.type === 'image_out');
+      if (outs.length) {
+        bubble.appendChild(
+          h('div', { class: 'msg-actions' }, ...outs.flatMap((p) => [saveButton(p.blobId, msg.createdAt), editButton(p.blobId)])),
+        );
+      }
     }
     li.setAttribute('aria-busy', msg.status === 'streaming' ? 'true' : 'false');
     li.replaceChildren(bubble);
   }
 
   function appendImages(bubble, msg) {
-    const imgs = msg.parts.filter((p) => p.type === 'image_in' || p.type === 'image_out');
+    const imgs = msg.parts.filter((p) => p.type === 'image_in' || p.type === 'image_out' || p.type === 'image_ref');
     if (!imgs.length) return;
     const wrap = h('div', { class: 'msg-images' });
     for (const p of imgs) {
       const out = p.type === 'image_out';
-      const img = h('img', { class: 'msg-image' + (out ? ' msg-image-out' : ''), alt: out ? 'Gemaltes Bild' : 'Angehängtes Foto' });
-      wrap.appendChild(img);
+      const ref = p.type === 'image_ref';
+      const img = h('img', {
+        class: 'msg-image' + (out ? ' msg-image-out' : '') + (ref ? ' msg-image-ref' : ''),
+        alt: out ? 'Gemaltes Bild' : ref ? 'Bild, das geändert werden soll' : 'Angehängtes Foto',
+      });
+      wrap.appendChild(ref ? h('figure', { class: 'msg-ref' }, h('figcaption', {}, '✏️ ' + TEXTS.paint.editing), img) : img);
       blobUrls.get(p.blobId, getBlob).then((url) => {
         if (url) img.src = url;
         else img.alt = 'Bild nicht mehr vorhanden';
@@ -135,6 +144,12 @@ export function createChatView() {
       const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
       downloadBlob(blob, `bild-${stamp}.${ext}`);
     });
+    return btn;
+  }
+
+  function editButton(blobId) {
+    const btn = h('button', { type: 'button', class: 'copy-btn edit-btn' }, icon('edit', 18), h('span', {}, TEXTS.paint.edit));
+    btn.addEventListener('click', async () => onEditImage(blobId, await blobUrls.get(blobId, getBlob)));
     return btn;
   }
 

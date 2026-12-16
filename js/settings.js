@@ -44,6 +44,18 @@ function defaults() {
   };
 }
 
+/** Altersstufe aus dem Alter. */
+export function ageGroupFor(age) {
+  const n = Number(age);
+  if (!Number.isFinite(n) || n <= 0) return 'kind';
+  return n <= AGE_GROUPS.kind.maxAge ? 'kind' : 'teen';
+}
+
+function withAgeGroup(profile) {
+  const age = Math.round(Number(profile.age)) || AGE_GROUPS[profile.ageGroup]?.defaultAge || AGE_GROUPS.kind.defaultAge;
+  return { ...profile, age, ageGroup: ageGroupFor(age) };
+}
+
 function migrate(s) {
   // Platz für künftige Migrationen: if (s.settingsVersion < 2) { ...; s.settingsVersion = 2; }
   return s;
@@ -55,7 +67,8 @@ export function getSettings() {
   const saved = migrate(readJson(KEY_SETTINGS, {}));
   return {
     settingsVersion: APP.settingsVersion,
-    profile: { ...d.profile, ...(saved.profile || {}) },
+    // Früher waren Alter und Altersstufe getrennt einstellbar; jetzt zählt nur das Alter.
+    profile: withAgeGroup({ ...d.profile, ...(saved.profile || {}) }),
     apiKey: typeof saved.apiKey === 'string' ? saved.apiKey : '',
     // Leere Einträge (z. B. Bild-Modell aus der Zeit vor dem Malen-Modus) -> Standard.
     models: { ...d.models, ...Object.fromEntries(Object.entries(saved.models || {}).filter(([, v]) => typeof v === 'string' && v.trim())) },
@@ -69,12 +82,11 @@ export function updateSettings(patch) {
   const cur = getSettings();
   const next = {
     ...cur,
-    profile: { ...cur.profile, ...(patch.profile || {}) },
+    profile: withAgeGroup({ ...cur.profile, ...(patch.profile || {}) }),
     models: { ...cur.models, ...(patch.models || {}) },
     limits: { ...cur.limits, ...(patch.limits || {}) },
   };
   if (typeof patch.apiKey === 'string') next.apiKey = patch.apiKey.trim();
-  if (!AGE_GROUPS[next.profile.ageGroup]) next.profile.ageGroup = 'kind';
   next.limits = sanitizeLimits(next.limits);
   writeJson(KEY_SETTINGS, next);
   return next;
