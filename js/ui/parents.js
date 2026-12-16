@@ -30,9 +30,16 @@ export function createParents({ onChanged }) {
   function open() {
     if (settings.isPinSet()) renderPinEntry();
     else renderCreatePin();
-    dlg.showModal();
     const first = body.querySelector('input');
-    if (first) first.focus();
+    if (first) first.autofocus = true; // showModal() fokussiert es direkt
+    dlg.showModal();
+    if (first) {
+      first.focus();
+      // Falls der Browser den Fokus beim Öffnen noch einmal verschiebt.
+      requestAnimationFrame(() => {
+        if (dlg.open && document.activeElement !== first && !first.disabled) first.focus();
+      });
+    }
   }
 
   // ---------- PIN ----------

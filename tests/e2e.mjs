@@ -187,6 +187,9 @@ try {
   await step('Eltern-Bereich ist nach Schließen wieder gesperrt', async () => {
     await click('#open-parents');
     await waitFor('document.getElementById("pin-check")');
+    await sleep(150);
+    const focused = await evaluate('return document.activeElement && document.activeElement.id');
+    if (focused !== 'pin-check') throw new Error('PIN-Feld nicht fokussiert, sondern: ' + focused);
     if (await evaluate('return Boolean(document.getElementById("set-key"))')) throw new Error('Key sichtbar ohne PIN');
     await type('#pin-check', '0000');
     await click('#parents-body button[type=submit]');
@@ -296,6 +299,8 @@ try {
   await step('Chat lösen und löschen über das Menü', async () => {
     await menuOf('Bruchrechnen', 'Nicht mehr anheften', '07-menue');
     await waitFor('!document.querySelector(".chat-group-title")');
+    const listText = await text('#chat-list');
+    if (listText.includes('null')) throw new Error('Liste zeigt „null“: ' + listText);
     await menuOf('Bruchrechnen', 'Löschen');
     await waitFor('document.getElementById("confirm-dialog").open');
     await click('#confirm-ok');

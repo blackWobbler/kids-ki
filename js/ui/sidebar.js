@@ -56,8 +56,9 @@ export function createSidebar({ onSelect, onNew, onPin, onRename, onDelete, onEx
   function group(title, chats, activeId) {
     if (!chats.length) return [];
     const id = 'chat-group-' + title.toLowerCase();
+    // replaceChildren() würde null als Text „null“ einfügen, deshalb nur echte Knoten.
     return [
-      title ? h('h2', { class: 'chat-group-title', id }, title) : null,
+      ...(title ? [h('h2', { class: 'chat-group-title', id }, title)] : []),
       h('ul', { class: 'chat-list', 'aria-labelledby': title ? id : false }, ...chats.map((c) => item(c, activeId))),
     ];
   }
