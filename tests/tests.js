@@ -402,6 +402,7 @@ test('Nachdenken: Text aus, Foto Standard, Fallback wenn Abschalten abgelehnt', 
     eq(r.status, 'done');
     eq(sent.map((b) => b.reasoning && b.reasoning.effort), ['none', 'low']);
     eq(sent[0].reasoning.exclude, true);
+    eq(sent[0].provider, { sort: 'latency' }, 'schnellster Anbieter');
   } finally {
     globalThis.fetch = realFetch;
   }

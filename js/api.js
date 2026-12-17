@@ -183,6 +183,9 @@ export async function streamChat({ apiKey, model, messages, maxTokens, reasoning
     messages,
     stream: true,
     max_tokens: maxTokens,
+    // Schnellsten Anbieter wählen. Live-Test (Luna, „How are you?“): Standard-
+    // Routing 5,7–9,3 s, mit sort: 'latency' 1,7 s. Gilt auch nach openrouter/auto.
+    provider: { sort: 'latency' },
   };
   // Nachdenken steuern (Hintergrund in chat-service.js, reasoningFor). Denkschritte
   // werden nie angezeigt, weil unten nur `delta.content` gelesen wird.
