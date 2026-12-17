@@ -136,7 +136,8 @@ Erster Start ohne Einrichtung: freundlicher Hinweis „Mama oder Papa müssen di
 - Profil: Vorname, Altersstufe.
 - OpenRouter-Key: Passwortfeld mit Anzeigen-Schalter, Button „Verbindung testen" (zeigt verbleibendes Budget über den Key-Info-Endpunkt).
 - Modelle:
-  - Chat-Modell (Default `openrouter/auto`)
+  - Schalter „Modelle automatisch wählen“ (Default aus): an = Text und Fotos über `openrouter/auto`, aus = die Felder unten. Die Felder bleiben in beiden Fällen gespeichert. Bilder immer manuell (OpenRouter hat keine automatische Bildauswahl).
+  - Chat-Modell (Default `openai/gpt-6-luna`)
   - Foto-Modell für Nachrichten mit Bild (Default `openai/gpt-6.2-sol`, im Live-Test zuverlässig bei Handschrift; `openrouter/auto` wählte ein zu schwaches Modell)
   - Bild-Modell für den Malen-Modus
 - Prompts: Basis, Altersstufen, Modi. Jeweils mit „Zurücksetzen".

@@ -440,7 +440,7 @@ test('Malen: Fehler vom Anbieter -> kindgerechte Meldung, zählt nicht', async (
 test('Einstellungen: Defaults, Teil-Update, Limits begrenzt', () => {
   settings._setStorage(memStorage());
   const s = settings.getSettings();
-  eq(s.models.chat, 'openrouter/auto');
+  eq([s.models.chat, s.autoModels], ['openai/gpt-6-luna', false]);
   assert(!settings.isConfigured());
   settings.updateSettings({ apiKey: '  sk-1 ', profile: { name: 'Mia' }, limits: { maxTokens: 999999 } });
   const s2 = settings.getSettings();
@@ -475,6 +475,23 @@ test('English Chat: nur Englisch, Niveau nach Alter', () => {
   const sp = buildSystemPrompt({ getPrompt: (k) => DEFAULT_PROMPTS[k] || '', profile: { name: 'Lea', ageGroup: 'teen', age: 14 }, mode });
   assert(sp.includes('ausschließlich auf Englisch') && sp.includes('geht der Deutsch-Regel oben vor'), sp);
   assert(sp.includes('14 Jahren') || sp.includes('14 Jahre'), 'Alter eingesetzt');
+});
+
+test('Einstellungen: Schalter automatisch/manuell, manuelle Modelle bleiben', () => {
+  const mem = memStorage();
+  settings._setStorage(mem);
+  // Alt: openrouter/auto im Chat-Feld -> manuell mit Standard-Modell
+  mem.setItem('kki.settings', JSON.stringify({ models: { chat: 'openrouter/auto', vision: 'v/x' } }));
+  let s = settings.getSettings();
+  eq([s.autoModels, s.models.chat, s.models.vision], [false, 'openai/gpt-6-luna', 'v/x']);
+  eq(settings.effectiveModel('chat'), 'openai/gpt-6-luna');
+  settings.updateSettings({ autoModels: true });
+  eq(settings.effectiveModel('chat'), 'openrouter/auto');
+  eq(settings.effectiveModel('vision'), 'openrouter/auto');
+  eq(settings.effectiveModel('image'), 'microsoft/mai-image-2.7-flash', 'Bilder immer manuell');
+  eq(settings.getSettings().models.vision, 'v/x', 'manuelle Werte bleiben');
+  settings.updateSettings({ autoModels: false });
+  eq(settings.effectiveModel('vision'), 'v/x');
 });
 
 test('Prompts: eigene Version und Zurücksetzen', () => {

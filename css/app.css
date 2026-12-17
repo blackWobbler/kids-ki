@@ -603,6 +603,10 @@ body {
 }
 .field input:focus, .field select:focus, .prompt-block textarea:focus { border-color: var(--primary); outline: none; }
 .field .age-input { max-width: 8rem; }
+.switch-row { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.25rem; font-weight: 600; }
+.switch-hint { margin-bottom: 1rem; }
+.switch-row input { width: 1.3rem; height: 1.3rem; accent-color: var(--primary); }
+.field input:disabled { background: var(--surface-2); color: var(--muted); }
 .pin-input { max-width: 12rem; letter-spacing: 0.3em; font-size: 1.2rem !important; }
 .mono { font-family: var(--mono); }
 

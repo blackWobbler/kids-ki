@@ -11,8 +11,12 @@ export const APP = Object.freeze({
 
 // Modell-Slugs. Welche Modelle tatsächlich erlaubt sind, steuert die
 // Guardrail-Allowlist bei OpenRouter, nicht diese Datei.
+// Manuelle Modelle. Mit dem Schalter „Modelle automatisch wählen“ nutzen Text
+// und Fotos stattdessen AUTO_MODEL; diese Werte bleiben gespeichert.
+export const AUTO_MODEL = 'openrouter/auto';
 export const DEFAULT_MODELS = Object.freeze({
-  chat: 'openrouter/auto',
+  // Im Live-Test schnell, sehr günstig, gute Antworten.
+  chat: 'openai/gpt-6-luna',
   // auto wählte im Live-Test für Fotos ein billiges Modell mit Lesefehlern bei Handschrift.
   vision: 'openai/gpt-6.2-sol',
   // Über Azure. Live-Test: gleiche Qualität wie google/gemini-nano-banana-3 (3,9 Cent),

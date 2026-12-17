@@ -2,7 +2,7 @@
 // Ergebnis sichern. Die UI ruft nur diese Funktionen auf und rendert.
 
 import * as store from './store.js';
-import { getSettings, getPrompt, setLastError, imagesLeftToday, countImage } from './settings.js';
+import { getSettings, getPrompt, setLastError, imagesLeftToday, countImage, effectiveModel, setLastRequest } from './settings.js';
 import { getMode } from './modes.js';
 import { buildRequestMessages, fillPlaceholders } from './context.js';
 import { streamChat, generateImage, ApiError } from './api.js';
@@ -98,13 +98,18 @@ async function run({ chat, text, images, editBlobId, onUpdate, signal }) {
       return b ? blobToDataUrl(b) : null;
     },
   });
-  const model = hasImage ? settings.models.vision : settings.models[mode.modelKey];
+  const model = effectiveModel(hasImage ? 'vision' : mode.modelKey, settings);
 
   // 4. Streamen, regelmäßig zwischenspeichern
   let lastPersist = Date.now();
   const live = (t) => ({ ...reply, parts: [{ type: 'text', text: t }] });
-  const attempt = (reasoningEffort) =>
-    streamChat({
+  // Zeitmessung für die Eltern-Diagnose: Wo geht die Wartezeit hin?
+  const t0 = performance.now();
+  let firstTokenAt = 0;
+  let attempts = 0;
+  const attempt = (reasoningEffort) => {
+    attempts++;
+    return streamChat({
       apiKey: settings.apiKey,
       model,
       messages,
@@ -112,6 +117,7 @@ async function run({ chat, text, images, editBlobId, onUpdate, signal }) {
       reasoningEffort,
       signal,
       onDelta: (_d, full) => {
+        if (!firstTokenAt) firstTokenAt = performance.now();
         onUpdate({ type: 'delta', message: live(full) });
         if (Date.now() - lastPersist > PERSIST_EVERY_MS) {
           lastPersist = Date.now();
@@ -119,6 +125,7 @@ async function run({ chat, text, images, editBlobId, onUpdate, signal }) {
         }
       },
     });
+  };
 
   try {
     const effort = reasoningFor({ hasImage });
@@ -131,6 +138,16 @@ async function run({ chat, text, images, editBlobId, onUpdate, signal }) {
       if (!(effort === 'none' && e instanceof ApiError && e.status === 400 && !e.partialText)) throw e;
       res = await attempt('low');
     }
+    const u = res.usage || {};
+    setLastRequest({
+      requested: model,
+      used: res.model || null,
+      attempts,
+      firstTokenMs: firstTokenAt ? Math.round(firstTokenAt - t0) : null,
+      totalMs: Math.round(performance.now() - t0),
+      outputTokens: u.completion_tokens ?? null,
+      reasoningTokens: (u.completion_tokens_details && u.completion_tokens_details.reasoning_tokens) ?? null,
+    });
 
     const meta = { model: res.model || model };
     if (res.finishReason === 'length') meta.truncated = true;
@@ -189,7 +206,7 @@ export function aspectFromWish(text, model = '') {
  * dann veränderte auch ein ganz neuer Wunsch das alte Bild.
  */
 async function paint({ settings, mode, userMsg, clean, signal, finish }) {
-  const model = settings.models[mode.modelKey];
+  const model = effectiveModel(mode.modelKey, settings);
   if (imagesLeftToday() <= 0) {
     return finish({ status: 'error', parts: [], meta: { errorKind: 'imageLimit' } });
   }

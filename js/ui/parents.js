@@ -6,7 +6,7 @@ import { confirmDialog } from './dialogs.js';
 import * as settings from '../settings.js';
 import * as store from '../store.js';
 import { getKeyInfo, ApiError } from '../api.js';
-import { AGE_GROUPS, DEFAULT_MODELS, DEFAULT_LIMITS } from '../config.js';
+import { AGE_GROUPS, DEFAULT_MODELS, DEFAULT_LIMITS, AUTO_MODEL } from '../config.js';
 import { MODES } from '../modes.js';
 
 const PROMPT_LABELS = {
@@ -182,6 +182,13 @@ export function createParents({ onChanged }) {
     const mChat = h('input', { type: 'text', class: 'mono', spellcheck: 'false', value: s.models.chat });
     const mVision = h('input', { type: 'text', class: 'mono', spellcheck: 'false', value: s.models.vision });
     const mImage = h('input', { type: 'text', class: 'mono', spellcheck: 'false', value: s.models.image });
+    const autoSwitch = h('input', { type: 'checkbox', id: 'set-auto', checked: s.autoModels });
+    const syncAuto = () => {
+      mChat.disabled = autoSwitch.checked;
+      mVision.disabled = autoSwitch.checked;
+    };
+    autoSwitch.addEventListener('change', syncAuto);
+    syncAuto();
 
     // Limits
     const lCtx = h('input', { type: 'number', min: '2', max: '50', value: String(s.limits.contextMessages) });
@@ -218,7 +225,7 @@ export function createParents({ onChanged }) {
     // Speichern ist nur aktiv, wenn sich etwas gegenüber dem gespeicherten Stand geändert hat.
     const current = () => ({
       name: name.value, age: age.value, key: key.value,
-      models: [mChat.value, mVision.value, mImage.value],
+      models: [mChat.value, mVision.value, mImage.value, autoSwitch.checked],
       limits: [lCtx.value, lImg.value, lTok.value, lPics.value],
       prompts: Object.fromEntries([...promptAreas].map(([k, { ta }]) => [k, ta.value])),
     });
@@ -245,9 +252,14 @@ export function createParents({ onChanged }) {
         h('p', { class: 'hint-text' }, 'Wichtig: Budget, Modell-Freigaben und „kein Training“ stellst du bei OpenRouter unter Guardrails für diesen Key ein. Das ist die eigentliche Sicherung.'),
       ),
       h('fieldset', {}, h('legend', {}, 'Modelle'),
-        field('set-mchat', 'Chat-Modell', mChat, `Standard: ${DEFAULT_MODELS.chat}. Wählt nur aus den bei OpenRouter freigegebenen Modellen.`),
-        field('set-mvision', 'Modell für Nachrichten mit Foto', mVision, 'Muss Bilder verstehen können.'),
-        field('set-mimage', 'Bild-Modell (Malen)', mImage, `Standard: ${DEFAULT_MODELS.image}. Muss bei OpenRouter freigegeben sein.`),
+        h('div', { class: 'switch-row' },
+          autoSwitch,
+          h('label', { for: 'set-auto' }, 'Modelle automatisch wählen'),
+        ),
+        h('p', { class: 'hint-text switch-hint' }, `An: Text und Fotos nutzen ${AUTO_MODEL} (wählt aus den bei OpenRouter freigegebenen Modellen). Aus: Es gelten die Modelle unten. Sie bleiben in beiden Fällen gespeichert.`),
+        field('set-mchat', 'Chat-Modell', mChat, `Standard: ${DEFAULT_MODELS.chat}`),
+        field('set-mvision', 'Modell für Nachrichten mit Foto', mVision, `Standard: ${DEFAULT_MODELS.vision}. Muss Bilder verstehen können.`),
+        field('set-mimage', 'Bild-Modell (Malen)', mImage, `Standard: ${DEFAULT_MODELS.image}. Gilt immer, auch bei automatischer Wahl: Für Bilder bietet OpenRouter keine automatische Auswahl.`),
       ),
       h('fieldset', {}, h('legend', {}, 'Kosten-Bremsen'),
         h('div', { class: 'row' },
@@ -277,6 +289,7 @@ export function createParents({ onChanged }) {
       settings.updateSettings({
         apiKey: key.value,
         profile: { name: nm, age: Number(age.value) || AGE_GROUPS.kind.defaultAge },
+        autoModels: autoSwitch.checked,
         models: {
           chat: mChat.value.trim() || DEFAULT_MODELS.chat,
           vision: mVision.value.trim() || DEFAULT_MODELS.vision,
@@ -324,7 +337,15 @@ export function createParents({ onChanged }) {
     const text = e
       ? `${new Date(e.at).toLocaleString('de-DE')}\nArt: ${e.kind}\nStatus: ${e.status || '–'}\nModell: ${e.model || '–'}\n${e.detail || ''}`
       : 'Bisher keine Fehler.';
-    return h('details', { class: 'section' }, h('summary', {}, 'Diagnose: letzter Fehler'), h('pre', { class: 'diag' }, text));
+    const r = settings.getLastRequest();
+    const sec = (ms) => (ms == null ? '–' : (ms / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' s');
+    const reqText = r
+      ? `${new Date(r.at).toLocaleString('de-DE')}\nAngefragt: ${r.requested}\nGeantwortet hat: ${r.used || '–'}\nVersuche: ${r.attempts}\nErster Text nach: ${sec(r.firstTokenMs)}\nFertig nach: ${sec(r.totalMs)}\nTokens Antwort: ${r.outputTokens ?? '–'} (davon Nachdenken: ${r.reasoningTokens ?? '–'})`
+      : 'Noch keine Text-Anfrage.';
+    return h('div', {},
+      h('details', { class: 'section' }, h('summary', {}, 'Diagnose: letzter Fehler'), h('pre', { class: 'diag' }, text)),
+      h('details', { class: 'section' }, h('summary', {}, 'Diagnose: letzte Text-Anfrage (Zeiten)'), h('pre', { class: 'diag' }, reqText)),
+    );
   }
 
   function renderDanger() {

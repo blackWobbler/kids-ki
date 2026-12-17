@@ -169,6 +169,13 @@ try {
     const vis = await evaluate('const d = document.getElementById("parents-dialog").getBoundingClientRect(); const b = document.getElementById("parents-close").getBoundingClientRect(); return b.top >= d.top && b.bottom <= d.bottom && document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest("#parents-close") !== null;');
     if (!vis) throw new Error('Schließen-Knopf nach Scrollen nicht sichtbar');
     await evaluate('document.getElementById("parents-dialog").scrollTop = 0; return true;');
+    await click('#set-auto');
+    if (!(await evaluate('return document.getElementById("set-mchat").disabled && !document.getElementById("set-mimage").disabled'))) throw new Error('Schalter sperrt Felder nicht richtig');
+    if (await saveDisabled()) throw new Error('Schalter zählt nicht als Änderung');
+    await evaluate('document.getElementById("set-auto").scrollIntoView({ block: "center" }); return true;');
+    await shot('02b-modelle');
+    await click('#set-auto');
+    await evaluate('document.getElementById("parents-dialog").scrollTop = 0; return true;');
     await type('#set-name', 'Mia');
     if (await saveDisabled()) throw new Error('Speichern nach Änderung nicht aktiv');
     await type('#set-name', '');

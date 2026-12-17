@@ -3,7 +3,7 @@
 // Der API-Key ist im Browser grundsätzlich auslesbar. Die echte Absicherung
 // sind Budget und Modell-Allowlist bei OpenRouter.
 
-import { APP, DEFAULT_MODELS, DEFAULT_LIMITS, PIN, AGE_GROUPS } from './config.js';
+import { APP, DEFAULT_MODELS, DEFAULT_LIMITS, PIN, AGE_GROUPS, AUTO_MODEL } from './config.js';
 import { DEFAULT_PROMPTS } from './prompts.js';
 
 const KEY_SETTINGS = APP.storagePrefix + 'settings';
@@ -12,6 +12,7 @@ const KEY_PIN_STATE = APP.storagePrefix + 'pinState';
 const KEY_LAST_ERROR = APP.storagePrefix + 'lastError';
 const KEY_FLAGS = APP.storagePrefix + 'flags';
 const KEY_IMAGE_COUNT = APP.storagePrefix + 'imageCount';
+const KEY_LAST_REQUEST = APP.storagePrefix + 'lastRequest';
 
 let storage = globalThis.localStorage;
 
@@ -39,6 +40,7 @@ function defaults() {
     profile: { name: '', ageGroup: 'kind', age: AGE_GROUPS.kind.defaultAge },
     apiKey: '',
     models: { ...DEFAULT_MODELS },
+    autoModels: false,
     limits: { ...DEFAULT_LIMITS },
     prompts: {}, // nur Abweichungen vom Standard
   };
@@ -71,7 +73,12 @@ export function getSettings() {
     profile: withAgeGroup({ ...d.profile, ...(saved.profile || {}) }),
     apiKey: typeof saved.apiKey === 'string' ? saved.apiKey : '',
     // Leere Einträge (z. B. Bild-Modell aus der Zeit vor dem Malen-Modus) -> Standard.
-    models: { ...d.models, ...Object.fromEntries(Object.entries(saved.models || {}).filter(([, v]) => typeof v === 'string' && v.trim())) },
+    // 'openrouter/auto' im Feld stammt aus der Zeit vor dem Schalter -> Standard.
+    models: {
+      ...d.models,
+      ...Object.fromEntries(Object.entries(saved.models || {}).filter(([, v]) => typeof v === 'string' && v.trim() && v.trim() !== AUTO_MODEL)),
+    },
+    autoModels: saved.autoModels === true,
     limits: { ...d.limits, ...(saved.limits || {}) },
     prompts: { ...(saved.prompts || {}) },
   };
@@ -87,6 +94,7 @@ export function updateSettings(patch) {
     limits: { ...cur.limits, ...(patch.limits || {}) },
   };
   if (typeof patch.apiKey === 'string') next.apiKey = patch.apiKey.trim();
+  if (typeof patch.autoModels === 'boolean') next.autoModels = patch.autoModels;
   next.limits = sanitizeLimits(next.limits);
   writeJson(KEY_SETTINGS, next);
   return next;
@@ -223,6 +231,26 @@ export function setLastError(info) {
 
 export function getLastError() {
   return readJson(KEY_LAST_ERROR, null);
+}
+
+/**
+ * Modell, das tatsächlich angefragt wird. Automatisch: Text und Fotos über
+ * openrouter/auto. Für Bilder gibt es bei OpenRouter keine automatische Auswahl,
+ * dort gilt immer das eingetragene Bild-Modell.
+ */
+export function effectiveModel(kind, s = getSettings()) {
+  if (s.autoModels && kind !== 'image') return AUTO_MODEL;
+  return s.models[kind];
+}
+
+// ---------- Letzte Anfrage (Zeitmessung für die Diagnose) ----------
+
+export function setLastRequest(info) {
+  writeJson(KEY_LAST_REQUEST, { ...info, at: new Date().toISOString() });
+}
+
+export function getLastRequest() {
+  return readJson(KEY_LAST_REQUEST, null);
 }
 
 // ---------- Bilder pro Tag ----------
