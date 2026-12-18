@@ -70,7 +70,7 @@ In der App:
 
 ### Profil (eine Installation = ein Kind)
 
-Felder: Vorname, Alter. Die Altersstufe ergibt sich aus dem Alter (bis 11 `kind`, ab 12 `teen`) und wählt die Prompt-Bausteine `age.*` und `paint.*`.
+Felder: Vorname, Geburtsdatum. Das Alter wird bei jedem Laden aus dem Geburtsdatum und dem heutigen Datum berechnet (bei älteren Installationen ohne Geburtsdatum bleibt das gespeicherte Alter als Rückfall). Die Altersstufe ergibt sich aus dem Alter (bis 11 `kind`, ab 12 `teen`) und wählt die Prompt-Bausteine `age.*` und `paint.*` sowie den App-Titel.
 
 ### Prompt-Aufbau
 

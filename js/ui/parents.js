@@ -9,6 +9,11 @@ import { getKeyInfo, ApiError } from '../api.js';
 import { AGE_GROUPS, DEFAULT_MODELS, DEFAULT_LIMITS, AUTO_MODEL } from '../config.js';
 import { MODES } from '../modes.js';
 
+function todayIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 const PROMPT_LABELS = {
   base: 'Basis (gilt für alle Modi, enthält die Sicherheitsregeln)',
   'age.kind': 'Altersstufe: Kind',
@@ -144,13 +149,18 @@ export function createParents({ onChanged }) {
 
     // Profil
     const name = h('input', { type: 'text', maxlength: '30', autocomplete: 'off', value: s.profile.name });
-    const age = h('input', { type: 'number', min: '6', max: '18', value: String(s.profile.age), id: 'set-age', class: 'age-input' });
+    const birth = h('input', { type: 'date', id: 'set-birth', value: s.profile.birthDate || '', max: todayIso() });
     const ageHint = h('p', { class: 'hint-text' });
     const showAgeGroup = () => {
-      const g = AGE_GROUPS[settings.ageGroupFor(age.value)];
-      ageHint.textContent = `Ton und Malstil: ${g.label} (bis ${AGE_GROUPS.kind.maxAge} Jahre Kind, ab ${AGE_GROUPS.kind.maxAge + 1} Jugendlich).`;
+      const age = settings.ageFromBirthDate(birth.value);
+      const shown = age ?? s.profile.age;
+      const g = AGE_GROUPS[settings.ageGroupFor(shown)];
+      const base = `Ton und Malstil: ${g.label} (bis ${AGE_GROUPS.kind.maxAge} Jahre Kind, ab ${AGE_GROUPS.kind.maxAge + 1} Jugendlich).`;
+      if (age != null) ageHint.textContent = `Aktuell ${age} Jahre. ${base}`;
+      else if (birth.value) ageHint.textContent = 'Bitte ein gültiges Geburtsdatum eingeben.';
+      else ageHint.textContent = `Bisher: ${s.profile.age} Jahre. Geburtsdatum eintragen, dann wächst das Alter automatisch mit. ${base}`;
     };
-    age.addEventListener('input', showAgeGroup);
+    birth.addEventListener('input', showAgeGroup);
     showAgeGroup();
 
     // OpenRouter
@@ -224,7 +234,7 @@ export function createParents({ onChanged }) {
 
     // Speichern ist nur aktiv, wenn sich etwas gegenüber dem gespeicherten Stand geändert hat.
     const current = () => ({
-      name: name.value, age: age.value, key: key.value,
+      name: name.value, birth: birth.value, key: key.value,
       models: [mChat.value, mVision.value, mImage.value, autoSwitch.checked],
       limits: [lCtx.value, lImg.value, lTok.value, lPics.value],
       prompts: Object.fromEntries([...promptAreas].map(([k, { ta }]) => [k, ta.value])),
@@ -243,7 +253,7 @@ export function createParents({ onChanged }) {
       { class: 'settings', novalidate: true },
       h('fieldset', {}, h('legend', {}, 'Kind'),
         field('set-name', 'Vorname', name),
-        h('div', { class: 'field' }, h('label', { for: 'set-age' }, 'Alter'), age, ageHint),
+        h('div', { class: 'field' }, h('label', { for: 'set-birth' }, 'Geburtsdatum'), birth, ageHint),
       ),
       h('fieldset', {}, h('legend', {}, 'OpenRouter'),
         h('div', { class: 'field' }, h('label', { for: 'set-key' }, 'API-Key'), h('div', { class: 'input-with-btn' }, key, eye)),
@@ -286,9 +296,17 @@ export function createParents({ onChanged }) {
         name.focus();
         return;
       }
+      if (birth.value) {
+        const age = settings.ageFromBirthDate(birth.value);
+        if (age == null || age > 99) {
+          status.textContent = 'Bitte ein gültiges Geburtsdatum eingeben (nicht in der Zukunft).';
+          birth.focus();
+          return;
+        }
+      }
       settings.updateSettings({
         apiKey: key.value,
-        profile: { name: nm, age: Number(age.value) || AGE_GROUPS.kind.defaultAge },
+        profile: { name: nm, birthDate: birth.value },
         autoModels: autoSwitch.checked,
         models: {
           chat: mChat.value.trim() || DEFAULT_MODELS.chat,

@@ -37,7 +37,7 @@ function writeJson(key, value) {
 function defaults() {
   return {
     settingsVersion: APP.settingsVersion,
-    profile: { name: '', ageGroup: 'kind', age: AGE_GROUPS.kind.defaultAge },
+    profile: { name: '', ageGroup: 'kind', age: AGE_GROUPS.kind.defaultAge, birthDate: '' },
     apiKey: '',
     models: { ...DEFAULT_MODELS },
     autoModels: false,
@@ -53,8 +53,24 @@ export function ageGroupFor(age) {
   return n <= AGE_GROUPS.kind.maxAge ? 'kind' : 'teen';
 }
 
-function withAgeGroup(profile) {
-  const age = Math.round(Number(profile.age)) || AGE_GROUPS[profile.ageGroup]?.defaultAge || AGE_GROUPS.kind.defaultAge;
+/** Alter in vollen Jahren aus einem Geburtsdatum (YYYY-MM-DD); null bei ungültig oder Zukunft. */
+export function ageFromBirthDate(birthDate, now = new Date()) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(birthDate || ''));
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const birth = new Date(year, month - 1, day);
+  if (birth.getFullYear() !== year || birth.getMonth() !== month - 1 || birth.getDate() !== day) return null;
+  let age = now.getFullYear() - year;
+  if (now.getMonth() < month - 1 || (now.getMonth() === month - 1 && now.getDate() < day)) age--;
+  return age >= 0 ? age : null;
+}
+
+function withAgeGroup(profile, now = new Date()) {
+  // Geburtsdatum geht vor; ohne es bleibt das gespeicherte Alter als Rückfall.
+  const fromBirth = ageFromBirthDate(profile.birthDate, now);
+  const age = fromBirth ?? (Math.round(Number(profile.age)) || AGE_GROUPS[profile.ageGroup]?.defaultAge || AGE_GROUPS.kind.defaultAge);
   return { ...profile, age, ageGroup: ageGroupFor(age) };
 }
 

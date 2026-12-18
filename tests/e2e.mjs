@@ -376,13 +376,21 @@ try {
   });
 
   await step('Titel folgt der Altersstufe (16 Jahre -> Jugend-KI)', async () => {
+    const now = new Date();
+    const y = now.getFullYear() - 16;
+    const m = now.getMonth() + 1;
+    let d = now.getDate();
+    if (m === 2 && d === 29 && !((y % 4 === 0 && y % 100 !== 0) || y % 400 === 0)) d = 28;
+    const birth = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
     await click('#new-chat');
     await click('#open-parents');
     await waitFor('document.getElementById("pin-check")');
     await type('#pin-check', '4711');
     await click('#parents-body button[type=submit]');
-    await waitFor('document.getElementById("set-age")');
-    await type('#set-age', '16');
+    await waitFor('document.getElementById("set-birth")');
+    await type('#set-birth', birth);
+    const hint = await text('#set-birth + .hint-text');
+    if (!hint.includes('16 Jahre') || !hint.includes('Jugendlich')) throw new Error('Hinweis: ' + hint);
     await click('#parents-body .settings button[type=submit]');
     await waitFor('document.querySelector(".sticky-actions .form-msg").textContent.includes("Gespeichert")');
     await click('#parents-close');

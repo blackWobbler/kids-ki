@@ -471,6 +471,27 @@ test('Einstellungen: Altersstufe folgt dem Alter', () => {
   eq(settings.getSettings().profile.ageGroup, 'kind');
 });
 
+test('Einstellungen: Alter und Altersstufe folgen dem Geburtsdatum', () => {
+  // Am Geburtstag zählt das neue Jahr, einen Tag vorher noch nicht.
+  eq(settings.ageFromBirthDate('2016-03-15', new Date(2026, 2, 15)), 10);
+  eq(settings.ageFromBirthDate('2016-03-15', new Date(2026, 2, 14)), 9);
+  eq(settings.ageFromBirthDate('2016-02-29', new Date(2026, 1, 28)), 9);
+  eq(settings.ageFromBirthDate('2016-02-29', new Date(2026, 2, 1)), 10);
+  eq(settings.ageFromBirthDate('', new Date(2026, 0, 1)), null);
+  eq(settings.ageFromBirthDate('2027-01-01', new Date(2026, 0, 1)), null);
+  eq(settings.ageFromBirthDate('2016-02-30', new Date(2026, 0, 1)), null);
+
+  settings._setStorage(memStorage());
+  const birth = `${new Date().getFullYear() - 16}-01-01`;
+  const s = settings.updateSettings({ profile: { name: 'Mia', age: 10, birthDate: birth } });
+  eq(s.profile.age, 16);
+  eq(s.profile.ageGroup, 'teen');
+  // Ohne Geburtsdatum bleibt das zuletzt berechnete Alter als Rückfall.
+  const s2 = settings.updateSettings({ profile: { birthDate: '' } });
+  eq(s2.profile.age, 16);
+  eq(s2.profile.ageGroup, 'teen');
+});
+
 test('English Chat: nur Englisch, Niveau nach Alter', () => {
   const mode = getMode('english');
   const sp = buildSystemPrompt({ getPrompt: (k) => DEFAULT_PROMPTS[k] || '', profile: { name: 'Lea', ageGroup: 'teen', age: 14 }, mode });
