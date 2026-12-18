@@ -52,7 +52,9 @@ Unter **Guardrails** eine Regel anlegen und dem Key zuweisen:
 
 1. Die App-Adresse öffnen, am besten in einem eigenen macOS-Konto oder Browser-Profil des Kindes. Dann als Lesezeichen und im Dock ablegen (die Adresse aus der Adresszeile in den Dock ziehen).
 2. Zahnrad oben rechts → **Eltern-PIN festlegen** (4 bis 6 Ziffern).
-3. **Vorname**, **Geburtsdatum** und **Key** eintragen → **„Verbindung testen“** → **Speichern**. Das Alter wird aus dem Geburtsdatum berechnet und wächst automatisch mit.
+3. **Name oder Spitzname**, **Geburtsdatum** und **Key** eintragen → **„Verbindung testen“** → **Speichern**. Das Alter wird aus dem Geburtsdatum berechnet und wächst automatisch mit.
+
+Alle Angaben und Chats bleiben im Browser auf diesem Gerät, die App hat keinen eigenen Server. Name und Alter stehen in den Anweisungen an die KI und gehen damit über OpenRouter an den KI-Anbieter. Wer den echten Vornamen nicht weitergeben möchte, trägt einen Spitznamen ein. Das Geburtsdatum verlässt das Gerät nicht. Ein entsprechender Hinweis steht oben im Elternbereich.
 
 Bis 11 Jahre gelten Ton und Malstil für Kinder, ab 12 für Jugendliche. Jeder Browser hat seine eigenen Daten. Auf jedem Rechner muss die App also einzeln eingerichtet werden, und Chats wandern nicht zwischen Geräten.
 

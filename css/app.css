@@ -577,6 +577,7 @@ body {
 .stack p { margin: 0; }
 .muted, .hint-text { color: var(--muted); font-size: 0.85rem; }
 .hint-text { margin: 0.25rem 0 0; }
+.privacy-note { margin: 0 0 1rem; line-height: 1.4; }
 .form-msg { min-height: 1.2em; margin: 0; color: var(--text); font-weight: 600; font-size: 0.95rem; }
 .form-msg:empty { min-height: 0; }
 

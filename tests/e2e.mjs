@@ -163,6 +163,10 @@ try {
   await step('Einstellungen speichern, Verbindung testen', async () => {
     const saveDisabled = () => evaluate('return document.querySelector("#parents-body .settings button[type=submit]").disabled');
     if (!(await saveDisabled())) throw new Error('Speichern aktiv ohne Änderung');
+    const note = await text('#privacy-note');
+    if (!note.includes('keinen eigenen Server') || !note.includes('Das Geburtsdatum')) throw new Error('Datenschutz-Hinweis: ' + note);
+    const nameLabel = await text('label[for=set-name]');
+    if (nameLabel !== 'Name oder Spitzname') throw new Error('Label: ' + nameLabel);
     // Schließen-Knopf bleibt beim Scrollen sichtbar
     await evaluate('const d = document.getElementById("parents-dialog"); d.scrollTop = d.scrollHeight; return true;');
     await sleep(100);

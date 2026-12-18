@@ -251,8 +251,13 @@ export function createParents({ onChanged }) {
     const form = h(
       'form',
       { class: 'settings', novalidate: true },
+      h('p', { class: 'hint-text privacy-note', id: 'privacy-note' },
+        'Datenschutz: Alle Angaben auf dieser Seite und alle Chats werden nur in diesem Browser auf diesem Gerät gespeichert. Die App hat keinen eigenen Server. ',
+        'Name und Alter stehen in den Anweisungen an die KI, damit sie das Kind ansprechen und Ton, Inhalte und Sicherheitsregeln ans Alter anpassen kann. Das Geburtsdatum verlässt das Gerät nicht, daraus wird nur das Alter berechnet. ',
+        'Fragen, Fotos und Wünsche gehen über OpenRouter an den KI-Anbieter. Mit den empfohlenen Guardrail-Einstellungen bei OpenRouter werden sie dort nicht gespeichert und nicht zum Training verwendet.',
+      ),
       h('fieldset', {}, h('legend', {}, 'Kind'),
-        field('set-name', 'Vorname', name),
+        field('set-name', 'Name oder Spitzname', name),
         h('div', { class: 'field' }, h('label', { for: 'set-birth' }, 'Geburtsdatum'), birth, ageHint),
       ),
       h('fieldset', {}, h('legend', {}, 'OpenRouter'),
@@ -292,7 +297,7 @@ export function createParents({ onChanged }) {
       e.preventDefault();
       const nm = name.value.trim();
       if (!nm) {
-        status.textContent = 'Bitte einen Vornamen eintragen.';
+        status.textContent = 'Bitte einen Namen oder Spitznamen eintragen.';
         name.focus();
         return;
       }

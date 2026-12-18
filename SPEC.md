@@ -70,7 +70,7 @@ In der App:
 
 ### Profil (eine Installation = ein Kind)
 
-Felder: Vorname, Geburtsdatum. Das Alter wird bei jedem Laden aus dem Geburtsdatum und dem heutigen Datum berechnet (bei älteren Installationen ohne Geburtsdatum bleibt das gespeicherte Alter als Rückfall). Die Altersstufe ergibt sich aus dem Alter (bis 11 `kind`, ab 12 `teen`) und wählt die Prompt-Bausteine `age.*` und `paint.*` sowie den App-Titel.
+Felder: Name oder Spitzname, Geburtsdatum. Name und Alter gehen über den System-Prompt (und beim Malen über den Wunsch) an die KI, das Geburtsdatum nie. Das Alter wird bei jedem Laden aus dem Geburtsdatum und dem heutigen Datum berechnet (bei älteren Installationen ohne Geburtsdatum bleibt das gespeicherte Alter als Rückfall). Die Altersstufe ergibt sich aus dem Alter (bis 11 `kind`, ab 12 `teen`) und wählt die Prompt-Bausteine `age.*` und `paint.*` sowie den App-Titel.
 
 ### Prompt-Aufbau
 
@@ -133,7 +133,8 @@ Erster Start ohne Einrichtung: freundlicher Hinweis „Mama oder Papa müssen di
 
 ## 7. Elternbereich (PIN)
 
-- Profil: Vorname, Altersstufe.
+- Ganz oben ein unauffälliger Datenschutz-Hinweis (Stil `hint-text`): Daten nur [ADDRESS] im Browser, kein eigener Server; Name und Alter gehen für altersgerechte und sichere Antworten an die KI, das Geburtsdatum nicht; Inhalte gehen über OpenRouter an den Anbieter (mit Guardrail: ZDR, kein Training).
+- Profil: Name oder Spitzname, Geburtsdatum (daraus Alter und Altersstufe).
 - OpenRouter-Key: Passwortfeld mit Anzeigen-Schalter, Button „Verbindung testen" (zeigt verbleibendes Budget über den Key-Info-Endpunkt).
 - Modelle:
   - Schalter „Modelle automatisch wählen“ (Default aus): an = Text und Fotos über `openrouter/auto`, aus = die Felder unten. Die Felder bleiben in beiden Fällen gespeichert. Bilder immer manuell (OpenRouter hat keine automatische Bildauswahl).
