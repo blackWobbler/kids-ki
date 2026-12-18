@@ -192,6 +192,7 @@ try {
     await click('#parents-close');
     await waitFor('!document.getElementById("parents-dialog").open && document.querySelector(".mode-card")');
     if ((await text('.welcome-title')) !== 'Hallo Mia!') throw new Error('Begrüßung');
+    if ((await text('#mode-label')) !== 'Kinder-KI' || (await evaluate('return document.title')) !== 'Kinder-KI') throw new Error('Titel für Kind');
     await waitFor('!document.getElementById("budget").hidden');
     const b = await text('#budget');
     if (!b.includes('4,20') || !b.includes('5,00')) throw new Error('Guthaben-Anzeige: ' + b);
@@ -372,6 +373,23 @@ try {
     await shot('10-start-5');
     await click('.mode-card[data-mode="english"]');
     if ((await evaluate('return document.getElementById("composer-input").placeholder')) !== 'Write in English…') throw new Error('Platzhalter');
+  });
+
+  await step('Titel folgt der Altersstufe (16 Jahre -> Jugend-KI)', async () => {
+    await click('#new-chat');
+    await click('#open-parents');
+    await waitFor('document.getElementById("pin-check")');
+    await type('#pin-check', '4711');
+    await click('#parents-body button[type=submit]');
+    await waitFor('document.getElementById("set-age")');
+    await type('#set-age', '16');
+    await click('#parents-body .settings button[type=submit]');
+    await waitFor('document.querySelector(".sticky-actions .form-msg").textContent.includes("Gespeichert")');
+    await click('#parents-close');
+    await waitFor('!document.getElementById("parents-dialog").open');
+    await waitFor('document.getElementById("mode-label").textContent === "Jugend-KI" && document.title === "Jugend-KI"');
+    await load();
+    if ((await text('#mode-label')) !== 'Jugend-KI') throw new Error('Titel nach Neuladen: ' + (await text('#mode-label')));
   });
 
   if (errors.length) results.push('\nBrowser-Fehler:\n' + errors.map((e) => '  ' + e).join('\n'));

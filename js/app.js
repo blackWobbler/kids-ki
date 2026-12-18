@@ -12,6 +12,7 @@ import { confirmDialog, textDialog } from './ui/dialogs.js';
 import { setIcon, h, downloadBlob } from './ui/dom.js';
 import { TEXTS } from './texts.js';
 import { getKeyInfo } from './api.js';
+import { AGE_GROUPS } from './config.js';
 
 const state = {
   chat: null, // geöffneter Chat (aus dem Store)
@@ -49,8 +50,10 @@ function setSidebar(open) {
 toggleBtn.addEventListener('click', () => setSidebar(appEl.classList.contains('sidebar-closed')));
 
 function setModeLabel(mode) {
+  const appTitle = AGE_GROUPS[settings.getSettings().profile.ageGroup].title;
+  document.title = appTitle;
   modeLabel.replaceChildren(
-    ...(mode ? [h('img', { src: mode.icon, alt: '', width: 28, height: 28 }), h('span', {}, mode.title)] : [h('span', {}, 'Kinder-KI')]),
+    ...(mode ? [h('img', { src: mode.icon, alt: '', width: 28, height: 28 }), h('span', {}, mode.title)] : [h('span', {}, appTitle)]),
   );
   if (mode) appEl.dataset.mode = mode.id;
   else delete appEl.dataset.mode;
