@@ -1,7 +1,7 @@
 // Baut aus gespeicherten Nachrichten die Anfrage an die KI.
 // Hier sitzt die Kostenkontrolle: begrenzter Verlauf, Fotos nur kurz mitschicken.
 
-import { TEXTS } from './texts.js';
+import { texts } from './texts.js';
 
 /** Ersetzt {name} und {alter}. */
 export function fillPlaceholders(text, profile) {
@@ -10,9 +10,13 @@ export function fillPlaceholders(text, profile) {
     .replace(/\{alter\}/g, String(profile.age || ''));
 }
 
-/** System-Prompt = Basis + Altersstufe + Modus. */
-export function buildSystemPrompt({ getPrompt, profile, mode }) {
-  return [getPrompt('base'), getPrompt('age.' + profile.ageGroup), getPrompt(mode.promptKey)]
+/**
+ * System-Prompt = Basis + Altersstufe + Modus + extraLines (e.g. language level).
+ * Adults get `base.adult` instead of the child-safety base.
+ */
+export function buildSystemPrompt({ getPrompt, profile, mode, extraLines = [] }) {
+  const baseKey = profile.ageGroup === 'adult' ? 'base.adult' : 'base';
+  return [getPrompt(baseKey), getPrompt('age.' + profile.ageGroup), getPrompt(mode.promptKey), ...extraLines]
     .map((t) => fillPlaceholders(t, profile).trim())
     .filter(Boolean)
     .join('\n\n');
@@ -34,9 +38,10 @@ function textOf(msg) {
  * @param {object} o.limits      { contextMessages, imageTurns }
  * @param {Function} o.getPrompt (key) => string
  * @param {Function} o.resolveImage async (blobId) => dataUrl | null
+ * @param {string[]} [o.extraLines] appended to the system prompt
  * @returns {Promise<{messages: Array, hasImage: boolean}>}
  */
-export async function buildRequestMessages({ messages, mode, profile, limits, getPrompt, resolveImage }) {
+export async function buildRequestMessages({ messages, mode, profile, limits, getPrompt, resolveImage, extraLines = [] }) {
   // Nur verwertbare Nachrichten: fertige oder abgebrochene mit Inhalt.
   const usable = messages.filter(
     (m) =>
@@ -53,7 +58,7 @@ export async function buildRequestMessages({ messages, mode, profile, limits, ge
   const userIdx = recent.map((m, i) => (m.role === 'user' ? i : -1)).filter((i) => i >= 0);
   const turnsAgo = new Map(userIdx.map((i, k) => [i, userIdx.length - 1 - k]));
 
-  const out = [{ role: 'system', content: buildSystemPrompt({ getPrompt, profile, mode }) }];
+  const out = [{ role: 'system', content: buildSystemPrompt({ getPrompt, profile, mode, extraLines }) }];
   let hasImage = false;
 
   for (let i = 0; i < recent.length; i++) {
@@ -76,7 +81,7 @@ export async function buildRequestMessages({ messages, mode, profile, limits, ge
         content.push({ type: 'image_url', image_url: { url } });
         hasImage = true;
       } else {
-        content.push({ type: 'text', text: TEXTS.imageContextPlaceholder });
+        content.push({ type: 'text', text: texts().imageContextPlaceholder });
       }
     }
 

@@ -8,9 +8,9 @@ import { buildRequestMessages, buildSystemPrompt, fillPlaceholders } from '../js
 import * as settings from '../js/settings.js';
 import * as store from '../js/store.js';
 import { fitSize, compressImage, validateFile } from '../js/images.js';
-import { getMode, enabledModes, MODES } from '../js/modes.js';
+import { getMode, enabledModes, MODES, tilesFor } from '../js/modes.js';
 import { DEFAULT_PROMPTS } from '../js/prompts.js';
-import { TEXTS } from '../js/texts.js';
+import { TEXTS, textsFor } from '../js/texts.js';
 import * as chatService from '../js/chat-service.js';
 
 const tests = [];
@@ -265,8 +265,8 @@ test('Kontext: Modus ohne Foto-Fähigkeit schickt keine Bilder', async () => {
 
 // ---------------- Modi ----------------
 
-test('Modi: fünf aktiv, Malen über die Bild-API', () => {
-  eq(enabledModes().map((m) => m.id), ['homework', 'writing', 'chat', 'english', 'paint']);
+test('Modi: sieben aktiv, Malen über die Bild-API', () => {
+  eq(enabledModes().map((m) => m.id), ['assistant', 'homework', 'writing', 'chat', 'english', 'paint', 'norsk']);
   const paint = getMode('paint');
   eq([paint.enabled, paint.transport, paint.capabilities.imageOut, paint.capabilities.imageIn], [true, 'image', true, true]);
   for (const m of MODES) assert(DEFAULT_PROMPTS[m.promptKey], 'Prompt fehlt: ' + m.promptKey);
@@ -668,10 +668,155 @@ test('Ablauf: Budget erreicht -> Fehlernachricht, Diagnose ohne Key', async () =
     const chat = await chatService.startChat('chat');
     const reply = await chatService.sendMessage({ chat, text: 'Hallo' }).done;
     eq(reply.status, 'error');
-    eq(chatService.noteFor(reply), TEXTS.errors.budget);
+    eq(chatService.noteFor(reply), textsFor('teen').errors.budget);
     const diag = settings.getLastError();
     eq(diag.kind, 'budget');
     assert(!JSON.stringify(diag).includes('sk-geheim'), 'Key in Diagnose');
+  } finally {
+    globalThis.fetch = realFetch;
+    await store.clearAll();
+  }
+});
+
+// ---------------- Profiles, tiles, thinking levels (v2) ----------------
+
+test('Migration: v1 -> v2 keeps data, tiles on defaults; fresh install stays empty', () => {
+  eq(settings.migrate({}), {});
+  eq(settings.migrate(null), {});
+  const v1 = { apiKey: 'sk-x', profile: { name: 'Mia', age: 10 }, limits: { imagesPerDay: 2 } };
+  const m = settings.migrate(v1);
+  eq(m.settingsVersion, 2);
+  eq(m.profile, { name: 'Mia', age: 10, type: 'auto' });
+  eq(m.tiles.enabled, null);
+  eq(m.tiles.order, MODES.map((x) => x.id));
+  eq([m.apiKey, m.limits.imagesPerDay], ['sk-x', 2]);
+  eq(settings.migrate(m), m, 'v2 unchanged');
+  // Migrated kid still sees exactly the five old tiles.
+  settings._setStorage(memStorage());
+  settings.updateSettings({ apiKey: 'sk-x', profile: { name: 'Mia', age: 10 } });
+  eq(tilesFor(settings.getSettings()).map((x) => x.id), ['homework', 'writing', 'chat', 'english', 'paint']);
+});
+
+test('Profil: Typ erwachsen setzt eigene Altersgruppe, kein Kinderschutz-Prompt', () => {
+  settings._setStorage(memStorage());
+  settings.updateSettings({ profile: { name: 'Anna', age: 10, type: 'adult' } });
+  const s = settings.getSettings();
+  eq([s.profile.type, s.profile.ageGroup], ['adult', 'adult']);
+  const sp = buildSystemPrompt({ getPrompt: (k) => DEFAULT_PROMPTS[k] || '', profile: s.profile, mode: getMode('assistant') });
+  assert(!sp.includes('Kummer'), 'no child-safety hotline for adults');
+  assert(sp.startsWith(DEFAULT_PROMPTS['base.adult'].trim().slice(0, 30)), 'base.adult first');
+  const kid = buildSystemPrompt({ getPrompt: (k) => DEFAULT_PROMPTS[k] || '', profile: { name: 'Mia', ageGroup: 'kind', age: 10 }, mode: getMode('chat') });
+  assert(kid.includes('Kummer'), 'kids keep the safety base');
+  settings.updateSettings({ profile: { type: 'auto', age: 14 } });
+  eq(settings.getSettings().profile.ageGroup, 'teen');
+});
+
+test('Kacheln: Standard je Gruppe, Reihenfolge, Malen weg bei 0 Bildern', () => {
+  settings._setStorage(memStorage());
+  settings.updateSettings({ profile: { name: 'Lea', age: 14 } });
+  eq(tilesFor(settings.getSettings()).map((m) => m.id), ['assistant', 'english', 'norsk']);
+  settings.updateSettings({ profile: { type: 'adult' } });
+  eq(tilesFor(settings.getSettings()).map((m) => m.id), ['assistant']);
+  settings.updateSettings({ profile: { type: 'kind' } });
+  eq(tilesFor(settings.getSettings()).map((m) => m.id), ['homework', 'writing', 'chat', 'english', 'paint']);
+  settings.updateSettings({ tiles: { enabled: ['paint', 'norsk', 'chat'], order: ['norsk', 'paint', 'chat', 'homework', 'writing', 'english', 'assistant'] } });
+  eq(tilesFor(settings.getSettings()).map((m) => m.id), ['norsk', 'paint', 'chat']);
+  settings.updateSettings({ limits: { imagesPerDay: 0 } });
+  eq(tilesFor(settings.getSettings()).map((m) => m.id), ['norsk', 'chat']);
+});
+
+test('Denkstufen: Modell und Effort je Stufe, Modellwahl, Auto unberührt', () => {
+  settings._setStorage(memStorage());
+  settings.updateSettings({ profile: { type: 'adult' } });
+  const s = settings.getSettings();
+  const mode = getMode('assistant');
+  eq(chatService.textModelFor({ settings: s, mode, hasImage: false }), { model: 'openai/gpt-6-luna', effort: 'none', fallback: true });
+  eq(chatService.textModelFor({ settings: s, mode, hasImage: false, thinking: 'deep' }), { model: 'openai/gpt-6.2-sol', effort: 'medium', fallback: false });
+  eq(chatService.textModelFor({ settings: s, mode, hasImage: true, thinking: 'expert' }), { model: 'google/gemini-4-neon', effort: 'high', fallback: false });
+  eq(chatService.textModelFor({ settings: s, mode, hasImage: false, model: 'anthropic/claude-haiku-5.5' }), { model: 'anthropic/claude-haiku-5.5', effort: 'none', fallback: true });
+  // Modes without thinking levels ignore them.
+  eq(chatService.textModelFor({ settings: s, mode: getMode('chat'), hasImage: false, thinking: 'expert' }).model, 'openai/gpt-6-luna');
+  settings.updateSettings({ autoModels: true });
+  const a = settings.getSettings();
+  eq(chatService.textModelFor({ settings: a, mode, hasImage: false }).model, 'openrouter/auto');
+  eq(chatService.textModelFor({ settings: a, mode, hasImage: false, thinking: 'deep' }).model, 'openai/gpt-6.2-sol');
+});
+
+test('Denkstufen: Experte sendet high, kein Rückfall bei 400; Stufe im Chat gespeichert', async () => {
+  settings._setStorage(memStorage());
+  settings.updateSettings({ apiKey: 'sk-test', profile: { name: 'Lea', age: 14 } });
+  await store.clearAll();
+  const realFetch = globalThis.fetch;
+  const sent = [];
+  globalThis.fetch = (url, init) => {
+    sent.push(JSON.parse(init.body));
+    return jsonResponse({ error: { code: 400, message: 'bad' } }, 400)();
+  };
+  try {
+    const chat = await chatService.startChat('assistant', { thinking: 'expert' });
+    eq((await store.getChat(chat.id)).thinking, 'expert');
+    const r = await chatService.sendMessage({ chat, text: 'Hallo' }).done;
+    eq(r.status, 'error');
+    eq(sent.length, 1, 'no retry');
+    eq([sent[0].model, sent[0].reasoning.effort], ['google/gemini-4-neon', 'high']);
+    const normal = await chatService.startChat('assistant', { thinking: 'normal' });
+    eq((await store.getChat(normal.id)).thinking, undefined, 'normal is not stored');
+  } finally {
+    globalThis.fetch = realFetch;
+    await store.clearAll();
+  }
+});
+
+test('Assistent: Bild erstellen geht an die Bild-API, ohne Knopf an den Chat', async () => {
+  settings._setStorage(memStorage());
+  settings.updateSettings({ apiKey: 'sk-test', profile: { name: 'Lea', age: 14 } });
+  await store.clearAll();
+  const realFetch = globalThis.fetch;
+  const urls = [];
+  globalThis.fetch = (url, init) => {
+    urls.push(String(url));
+    if (String(url).includes('/images')) return jsonResponse({ data: [{ b64_json: PNG_1PX, media_type: 'image/png' }] }, 200)();
+    return sseResponse([chunk('Ok', { finish_reason: 'stop' }), 'data: [DONE]\n\n'])(url, init);
+  };
+  try {
+    const chat = await chatService.startChat('assistant');
+    const r1 = await chatService.sendMessage({ chat, text: 'Ein Leuchtturm', asImage: true }).done;
+    eq(r1.parts[0].type, 'image_out');
+    assert(urls[0].includes('/images'), urls[0]);
+    eq(settings.imagesUsedToday(), 1);
+    const r2 = await chatService.sendMessage({ chat, text: 'Male einen Leuchtturm' }).done;
+    eq(r2.parts[0].type, 'text');
+    assert(urls[1].includes('/chat/completions'), urls[1]);
+  } finally {
+    globalThis.fetch = realFetch;
+    await store.clearAll();
+  }
+});
+
+test('Sprachkacheln: Niveau B1 und keine Übersetzung als Standard, Kinder ohne', async () => {
+  settings._setStorage(memStorage());
+  settings.updateSettings({ apiKey: 'sk-test', profile: { name: 'Lea', age: 14 } });
+  const norsk = getMode('norsk');
+  const p = settings.getSettings().profile;
+  eq(chatService.languageFor(norsk, p), { level: 'B1', translate: false });
+  eq(chatService.languageFor(getMode('assistant'), p), null);
+  eq(chatService.languageFor(norsk, { ageGroup: 'kind' }), null);
+  settings.setPref('lang.no', { level: 'A2', translate: true });
+  eq(chatService.languageFor(norsk, p), { level: 'A2', translate: true });
+  settings.setPref('lang.no', null);
+  await store.clearAll();
+  const realFetch = globalThis.fetch;
+  let body = null;
+  globalThis.fetch = (url, init) => {
+    body = JSON.parse(init.body);
+    return sseResponse([chunk('Hei', { finish_reason: 'stop' }), 'data: [DONE]\n\n'])(url, init);
+  };
+  try {
+    const chat = await chatService.startChat('norsk');
+    await chatService.sendMessage({ chat, text: 'Hei' }).done;
+    const sys = body.messages[0].content;
+    assert(sys.includes('B1') && sys.includes(DEFAULT_PROMPTS['lang.translate.off']), sys);
+    assert(!sys.includes('{level}'), 'placeholder filled');
   } finally {
     globalThis.fetch = realFetch;
     await store.clearAll();

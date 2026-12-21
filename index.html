@@ -36,6 +36,7 @@
       <header class="topbar">
         <button type="button" class="icon-btn" id="toggle-sidebar" aria-controls="sidebar" aria-expanded="true" aria-label="Chat-Liste ein- oder ausblenden"></button>
         <div class="topbar-title" id="mode-label" aria-live="polite"></div>
+        <button type="button" class="icon-btn" id="theme-toggle" aria-label="Dunkles Design" hidden></button>
         <button type="button" class="icon-btn" id="open-parents" aria-label="Eltern-Einstellungen"></button>
       </header>
 
@@ -44,6 +45,7 @@
       <form class="composer" id="composer" hidden autocomplete="off">
         <p class="composer-msg" id="composer-msg" role="status" aria-live="polite"></p>
         <ul class="previews" id="previews" aria-label="Angehängte Fotos"></ul>
+        <div class="composer-controls" id="composer-controls" hidden></div>
         <div class="composer-row">
           <input type="file" id="file-input" multiple hidden>
           <button type="button" class="icon-btn composer-photo" id="photo-btn" aria-label="Foto anhängen"></button>

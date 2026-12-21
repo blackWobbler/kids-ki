@@ -1,6 +1,6 @@
 // Seitenleiste: Chatliste (angeheftet / übrige), Neuer Chat, Chat-Menü, Sichern.
 
-import { h, icon } from './dom.js';
+import { h, icon, modeIcon } from './dom.js';
 import { getMode } from '../modes.js';
 
 export function createSidebar({ onSelect, onNew, onPin, onRename, onDelete, onExport }) {
@@ -45,7 +45,7 @@ export function createSidebar({ onSelect, onNew, onPin, onRename, onDelete, onEx
           'aria-current': active ? 'true' : false,
           onclick: () => onSelect(c.id),
         },
-        mode ? h('img', { src: mode.icon, alt: '', class: 'chat-item-icon', width: 24, height: 24 }) : null,
+        mode ? modeIcon(mode, 24, 'chat-item-icon') : null,
         h('span', { class: 'chat-item-title' }, c.title),
         c.pinned ? h('span', { class: 'chat-item-pin', title: 'Angeheftet' }, icon('pin', 16), h('span', { class: 'visually-hidden' }, ' (angeheftet)')) : null,
       ),

@@ -2,18 +2,56 @@
 // Ergebnis sichern. Die UI ruft nur diese Funktionen auf und rendert.
 
 import * as store from './store.js';
-import { getSettings, getPrompt, setLastError, imagesLeftToday, countImage, effectiveModel, setLastRequest } from './settings.js';
+import { getSettings, getPrompt, setLastError, imagesLeftToday, countImage, effectiveModel, setLastRequest, getPref } from './settings.js';
 import { getMode } from './modes.js';
 import { buildRequestMessages, fillPlaceholders } from './context.js';
 import { streamChat, generateImage, ApiError } from './api.js';
 import { blobToDataUrl } from './images.js';
-import { TEXTS } from './texts.js';
+import { texts } from './texts.js';
+import { THINKING, LANGUAGE_LEVELS, DEFAULT_LANGUAGE_LEVEL } from './config.js';
 
 const PERSIST_EVERY_MS = 1000;
 
-export async function startChat(modeId) {
+/**
+ * @param {string} modeId
+ * @param {object} [extra] { thinking, model } for the assistant chat
+ */
+export async function startChat(modeId, extra = {}) {
   if (!getMode(modeId)) throw new Error('Unbekannter Modus: ' + modeId);
-  return store.createChat({ modeId });
+  const { thinking, model } = extra || {};
+  return store.createChat({ modeId, thinking: thinking && thinking !== 'normal' ? thinking : undefined, model: model || undefined });
+}
+
+/** Language settings (level, German translation) of a language tile; null if not applicable. */
+export function languageFor(mode, profile, override) {
+  // Kids keep the age-based level from the mode prompt.
+  if (!mode || !mode.language || profile.ageGroup === 'kind') return null;
+  const saved = override || getPref('lang.' + mode.language) || {};
+  return {
+    level: LANGUAGE_LEVELS.includes(saved.level) ? saved.level : DEFAULT_LANGUAGE_LEVEL,
+    translate: saved.translate === true,
+  };
+}
+
+/** System prompt lines for a language setting. */
+export function languageLines(lang) {
+  if (!lang) return [];
+  return [getPrompt('lang.level').replace(/\{level\}/g, lang.level), getPrompt(lang.translate ? 'lang.translate.on' : 'lang.translate.off')];
+}
+
+/**
+ * Model and reasoning effort for a text request.
+ * effort null: existing logic ('none', retry with 'low' on 400; photo: model default).
+ */
+export function textModelFor({ settings, mode, hasImage, thinking, model }) {
+  if (mode.thinking && thinking && thinking !== 'normal' && THINKING[thinking]) {
+    const t = THINKING[thinking];
+    return { model: settings.models[t.model], effort: t.effort, fallback: false };
+  }
+  if (mode.thinking && model && !hasImage) {
+    return { model, effort: 'none', fallback: true };
+  }
+  return { model: effectiveModel(hasImage ? 'vision' : mode.modelKey, settings), effort: reasoningFor({ hasImage }), fallback: true };
 }
 
 /** Kindgerechter Text für eine gespeicherte Fehler-Nachricht. */
@@ -29,22 +67,28 @@ export function errorTextFor(kind) {
  * @param {string} o.text           Eingabe des Kindes
  * @param {Blob[]} [o.images]       bereits komprimierte Fotos (images.compressImage)
  * @param {string} [o.editBlobId]   Malen: dieses gemalte Bild soll verändert werden
+ * @param {boolean} [o.asImage]     assistant chat: create an image ("Bild erstellen")
+ * @param {string} [o.thinking]     assistant chat: 'normal' | 'deep' | 'expert' (default: chat.thinking)
+ * @param {string} [o.model]        assistant chat: model override (default: chat.model)
+ * @param {object} [o.language]     language tiles: { level, translate } (default: saved pref)
  * @param {(ev: {type, message}) => void} [o.onUpdate]
  *        type: 'user' (Kind-Nachricht gespeichert), 'start' (Antwort beginnt),
  *              'delta' (neuer Text), 'end' (fertig, abgebrochen oder Fehler)
  * @returns {{ abort: () => void, done: Promise<object> }}  done liefert die finale KI-Nachricht
  */
-export function sendMessage({ chat, text, images = [], editBlobId = null, onUpdate = () => {} }) {
+export function sendMessage({ chat, text, images = [], editBlobId = null, asImage = false, thinking, model, language, onUpdate = () => {} }) {
   const controller = new AbortController();
-  const done = run({ chat, text, images, editBlobId, onUpdate, signal: controller.signal });
+  const done = run({ chat, text, images, editBlobId, asImage, thinking, model, language, onUpdate, signal: controller.signal });
   return { abort: () => controller.abort(), done };
 }
 
-async function run({ chat, text, images, editBlobId, onUpdate, signal }) {
+async function run({ chat, text, images, editBlobId, asImage, thinking, model: modelOverride, language, onUpdate, signal }) {
   const settings = getSettings();
   const mode = getMode(chat.modeId);
   if (!mode || !mode.enabled) throw new Error('Modus nicht verfügbar');
   if (mode.transport !== 'chat' && mode.transport !== 'image') throw new Error('Unbekannter Transport: ' + mode.transport);
+  // "Bild erstellen" in the assistant chat goes through the painting path.
+  const painting = mode.transport === 'image' || Boolean(asImage && mode.imageButton);
 
   // 1. Nachricht des Kindes speichern
   const parts = [];
@@ -54,19 +98,18 @@ async function run({ chat, text, images, editBlobId, onUpdate, signal }) {
     for (const blob of images) parts.push({ type: 'image_in', blobId: await store.putBlob(blob) });
   }
   // Malen: Verweis auf das Bild, das verändert werden soll (wird im Verlauf als Vorschau gezeigt).
-  if (mode.transport === 'image' && editBlobId) parts.push({ type: 'image_ref', blobId: editBlobId });
+  if (painting && editBlobId) parts.push({ type: 'image_ref', blobId: editBlobId });
   if (!parts.length) throw new Error('Leere Nachricht');
 
   const history = await store.getMessages(chat.id);
   const userMsg = await store.addMessage(chat.id, { role: 'user', parts });
   if (!history.length && !chat.titleCustom) {
-    const fallback = mode.transport === 'image' ? 'Bild' : 'Foto-Frage';
+    const fallback = painting ? 'Bild' : 'Foto-Frage';
     await store.updateChat(chat.id, { title: store.titleFromText(clean || fallback) });
   }
   onUpdate({ type: 'user', message: userMsg });
 
   // 2. Platzhalter für die Antwort
-  const painting = mode.transport === 'image';
   let reply = await store.addMessage(chat.id, {
     role: 'assistant',
     parts: painting ? [] : [{ type: 'text', text: '' }],
@@ -84,7 +127,10 @@ async function run({ chat, text, images, editBlobId, onUpdate, signal }) {
   if (!settings.apiKey) {
     return finish({ status: 'error', meta: { errorKind: 'config' } });
   }
-  if (painting) return paint({ settings, mode, userMsg, clean, signal, finish });
+  if (painting) {
+    const paintMode = mode.transport === 'image' ? mode : getMode('paint');
+    return paint({ settings, mode: paintMode, userMsg, clean, signal, finish });
+  }
 
   // 3. Kontext bauen
   const { messages, hasImage } = await buildRequestMessages({
@@ -97,8 +143,16 @@ async function run({ chat, text, images, editBlobId, onUpdate, signal }) {
       const b = await store.getBlob(id);
       return b ? blobToDataUrl(b) : null;
     },
+    extraLines: languageLines(languageFor(mode, settings.profile, language)),
   });
-  const model = effectiveModel(hasImage ? 'vision' : mode.modelKey, settings);
+  const choice = textModelFor({
+    settings,
+    mode,
+    hasImage,
+    thinking: thinking || chat.thinking,
+    model: modelOverride === undefined ? chat.model : modelOverride,
+  });
+  const model = choice.model;
 
   // 4. Streamen, regelmäßig zwischenspeichern
   let lastPersist = Date.now();
@@ -128,14 +182,14 @@ async function run({ chat, text, images, editBlobId, onUpdate, signal }) {
   };
 
   try {
-    const effort = reasoningFor({ hasImage });
+    const effort = choice.effort;
     let res;
     try {
       res = await attempt(effort);
     } catch (e) {
       // Manche Modelle (z. B. gpt-6.2-sol) erlauben kein Abschalten. Wählt
       // openrouter/auto so eins, lehnt es 'none' vor dem ersten Token ab (400).
-      if (!(effort === 'none' && e instanceof ApiError && e.status === 400 && !e.partialText)) throw e;
+      if (!(choice.fallback && effort === 'none' && e instanceof ApiError && e.status === 400 && !e.partialText)) throw e;
       res = await attempt('low');
     }
     const u = res.usage || {};
@@ -248,7 +302,7 @@ async function paint({ settings, mode, userMsg, clean, signal, finish }) {
 /** Hinweistext, der unter einer KI-Nachricht angezeigt werden soll (oder ''). */
 export function noteFor(message) {
   if (message.status === 'error') return errorTextFor((message.meta && message.meta.errorKind) || 'unknown');
-  if (message.status === 'aborted') return TEXTS.status.aborted;
-  if (message.meta && message.meta.truncated) return TEXTS.status.truncated;
+  if (message.status === 'aborted') return texts().status.aborted;
+  if (message.meta && message.meta.truncated) return texts().status.truncated;
   return '';
 }

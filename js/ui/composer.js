@@ -2,12 +2,16 @@
 
 import { h, icon, setIcon } from './dom.js';
 import { validateFile, compressImage, filesFromDataTransfer, ACCEPT_ATTR } from '../images.js';
-import { TEXTS } from '../texts.js';
+import { texts } from '../texts.js';
+import { THINKING, LANGUAGE_LEVELS, DEFAULT_LANGUAGE_LEVEL } from '../config.js';
+import { getPref, setPref } from '../settings.js';
 
 const MAX_IMAGES = 3;
 const MAX_HEIGHT = 240;
 
-export function createComposer({ onSend, onStop }) {
+const LEVEL_LABELS = { A1: 'A1 · Einstieg', A2: 'A2 · Grundlagen', B1: 'B1 · Mittelstufe', B2: 'B2 · Fortgeschritten' };
+
+export function createComposer({ onSend, onStop, onOptionsChange = () => {} }) {
   const form = document.getElementById('composer');
   const input = document.getElementById('composer-input');
   const sendBtn = document.getElementById('send-btn');
@@ -17,6 +21,7 @@ export function createComposer({ onSend, onStop }) {
   const msgEl = document.getElementById('composer-msg');
   const main = document.getElementById('main');
   const overlay = document.getElementById('drop-overlay');
+  const controls = document.getElementById('composer-controls');
 
   fileInput.accept = ACCEPT_ATTR;
   setIcon(photoBtn, 'photo');
@@ -27,6 +32,14 @@ export function createComposer({ onSend, onStop }) {
   let busy = false;
   let allowImages = false;
   let processing = 0; // Fotos in Verarbeitung
+  // Assistant / language options of the current mode
+  let currentMode = null;
+  let thinking = 'normal';
+  let model = '';
+  let asImage = false;
+  let language = null; // { level, translate } or null
+  let enabledState = true;
+  let ctxSettings = null;
 
   function say(text) {
     msgEl.textContent = text || '';
@@ -57,11 +70,11 @@ export function createComposer({ onSend, onStop }) {
           h(
             'li',
             { class: 'preview preview-edit' },
-            h('span', { class: 'preview-label' }, '✏️ ' + TEXTS.paint.editing),
+            h('span', { class: 'preview-label' }, '✏️ ' + texts().paint.editing),
             h('img', { src: editTarget.url || '', alt: 'Bild, das geändert werden soll' }),
             h(
               'button',
-              { type: 'button', class: 'preview-remove', 'aria-label': TEXTS.paint.editRemove, title: TEXTS.paint.editRemove, onclick: () => setEditTarget(null) },
+              { type: 'button', class: 'preview-remove', 'aria-label': texts().paint.editRemove, title: texts().paint.editRemove, onclick: () => setEditTarget(null) },
               icon('close', 16),
             ),
           ),
@@ -83,7 +96,7 @@ export function createComposer({ onSend, onStop }) {
       ),
     );
     previews.hidden = images.length === 0 && !editTarget;
-    input.placeholder = editTarget ? TEXTS.paint.placeholderEdit : basePlaceholder;
+    input.placeholder = editTarget ? texts().paint.placeholderEdit : asImage ? 'Beschreib das Bild, das ich erstellen soll…' : basePlaceholder;
     updateSend();
   }
 
@@ -110,7 +123,7 @@ export function createComposer({ onSend, onStop }) {
       }
       const problem = validateFile(f);
       if (problem) {
-        say(TEXTS.images[problem]);
+        say(texts().images[problem]);
         continue;
       }
       processing++;
@@ -119,7 +132,7 @@ export function createComposer({ onSend, onStop }) {
         const { blob } = await compressImage(f);
         images.push({ blob, url: URL.createObjectURL(blob) });
       } catch {
-        say(TEXTS.images.unreadable);
+        say(texts().images.unreadable);
       } finally {
         processing--;
       }
@@ -146,10 +159,133 @@ export function createComposer({ onSend, onStop }) {
     if (editTarget && !text) return say('Schreib dazu, was ich ändern soll.');
     const blobs = images.map((i) => i.blob);
     const editBlobId = editTarget ? editTarget.blobId : null;
+    const opts = {};
+    if (currentMode && currentMode.thinking) {
+      opts.thinking = thinking;
+      opts.model = model;
+    }
+    if (asImage || (editBlobId && currentMode && currentMode.imageButton)) opts.asImage = true;
+    if (language) opts.language = { ...language };
     say('');
     clear();
-    onSend(text, blobs, editBlobId);
+    if (asImage) {
+      asImage = false;
+      renderControls();
+    }
+    onSend(text, blobs, editBlobId, opts);
   });
+
+  // --- Options (assistant chat, language tiles) ---
+
+  function segmented(label, options, value, onPick) {
+    return h(
+      'div',
+      { class: 'segmented', role: 'group', 'aria-label': label },
+      ...options.map(([id, text, title]) =>
+        h('button', { type: 'button', class: 'segmented-btn', 'aria-pressed': String(id === value), title: title || false, dataset: { value: id }, onclick: () => onPick(id) }, text),
+      ),
+    );
+  }
+
+  function renderControls() {
+    const items = [];
+    const mode = currentMode;
+    const s = ctxSettings;
+    if (mode && mode.thinking) {
+      items.push(
+        segmented(
+          'Denktiefe',
+          [
+            ['normal', THINKING.normal.label, 'Schnell und günstig, für die meisten Fragen'],
+            ['deep', THINKING.deep.label, 'Denkt länger nach, für anspruchsvolle Aufgaben (teurer)'],
+            ['expert', THINKING.expert.label, 'Stärkstes Modell, für sehr schwierige Aufgaben (am teuersten)'],
+          ],
+          thinking,
+          (id) => {
+            thinking = id;
+            renderControls();
+            onOptionsChange({ thinking, model });
+          },
+        ),
+      );
+      const models = s && s.profile.ageGroup === 'adult' ? s.adultModels : [];
+      if (models.length) {
+        const sel = h(
+          'select',
+          { class: 'control-select', id: 'model-select', 'aria-label': 'Modell', title: 'Modell für „Normal“' },
+          h('option', { value: '' }, 'Standard (' + s.models.chat + ')'),
+          ...models.map((m) => h('option', { value: m }, m)),
+        );
+        // A model that was removed from the list stays selectable for old chats.
+        if (model && !models.includes(model)) sel.appendChild(h('option', { value: model }, model));
+        sel.value = model;
+        sel.disabled = thinking !== 'normal' || !enabledState;
+        sel.addEventListener('change', () => {
+          model = sel.value;
+          onOptionsChange({ thinking, model });
+        });
+        items.push(sel);
+      }
+    }
+    if (mode && mode.imageButton && s && s.limits.imagesPerDay > 0) {
+      items.push(
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'toggle-btn',
+            id: 'image-toggle',
+            'aria-pressed': String(asImage),
+            title: texts().paint.costHint,
+            onclick: () => {
+              asImage = !asImage;
+              renderControls();
+              renderPreviews();
+              input.focus();
+            },
+          },
+          icon('image', 18),
+          h('span', {}, 'Bild erstellen'),
+        ),
+      );
+    }
+    if (language) {
+      const sel = h(
+        'select',
+        { class: 'control-select', id: 'level-select', 'aria-label': 'Sprachniveau' },
+        ...LANGUAGE_LEVELS.map((l) => h('option', { value: l }, LEVEL_LABELS[l] || l)),
+      );
+      sel.value = language.level;
+      sel.addEventListener('change', () => {
+        language = { ...language, level: sel.value };
+        setPref('lang.' + mode.language, language);
+      });
+      items.push(sel);
+      items.push(
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'toggle-btn',
+            id: 'translate-toggle',
+            'aria-pressed': String(language.translate),
+            title: 'Deutsche Übersetzung unter jeder Antwort',
+            onclick: () => {
+              language = { ...language, translate: !language.translate };
+              setPref('lang.' + mode.language, language);
+              renderControls();
+            },
+          },
+          h('span', {}, 'Deutsch'),
+        ),
+      );
+    }
+    controls.replaceChildren(...items);
+    controls.hidden = items.length === 0;
+    for (const el of controls.querySelectorAll('button, select')) {
+      if (!enabledState) el.disabled = true;
+    }
+  }
 
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
@@ -211,11 +347,30 @@ export function createComposer({ onSend, onStop }) {
     show(visible) {
       form.hidden = !visible;
     },
-    setMode(mode) {
+    /**
+     * @param {object} mode
+     * @param {object} [ctx] { chat, settings }: options are reset from the chat
+     *   (a new chat starts with "Normal" and the default model).
+     */
+    setMode(mode, ctx = {}) {
+      currentMode = mode || null;
+      ctxSettings = ctx.settings || null;
+      thinking = (ctx.chat && THINKING[ctx.chat.thinking] && ctx.chat.thinking) || 'normal';
+      model = (ctx.chat && ctx.chat.model) || '';
+      asImage = false;
+      language = null;
+      if (mode && mode.language && ctxSettings && ctxSettings.profile.ageGroup !== 'kind') {
+        const saved = getPref('lang.' + mode.language) || {};
+        language = {
+          level: LANGUAGE_LEVELS.includes(saved.level) ? saved.level : DEFAULT_LANGUAGE_LEVEL,
+          translate: saved.translate === true,
+        };
+      }
       allowImages = Boolean(mode && mode.capabilities.imageIn);
       photoBtn.hidden = !allowImages;
       basePlaceholder = (mode && mode.placeholder) || 'Schreib hier deine Frage…';
       editTarget = null;
+      renderControls();
       if (!allowImages && images.length) clear();
       else renderPreviews();
     },
@@ -224,6 +379,8 @@ export function createComposer({ onSend, onStop }) {
       updateSend();
     },
     setEnabled(enabled) {
+      enabledState = Boolean(enabled);
+      renderControls();
       input.disabled = !enabled;
       photoBtn.disabled = !enabled;
       if (!enabled) sendBtn.disabled = true;

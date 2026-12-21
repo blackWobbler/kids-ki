@@ -46,7 +46,37 @@ const ICONS = {
   dots: ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'],
   pin: ['M9 4h6', 'M10 4v6l-3 4h10l-3-4V4', 'M12 14v6'],
   edit: ['M4 20h4L19 9l-4-4L4 16z', 'M13 7l4 4'],
+  // Mode glyphs for the modern theme
+  homework: ['M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z', 'M4 21V5', 'M8 7h6', 'M8 11h4'],
+  writing: ['M12 20h9', 'M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z'],
+  chat: ['M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z'],
+  assistant: ['M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z', 'M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z'],
+  english: ['M4 5h7', 'M7.5 5v1.5', 'M5 13c3.5-1.5 5-4 5.5-7', 'M5.5 9c1 2 2.6 3.4 4.5 4', 'M12 20l4-9 4 9', 'M13.3 17h5.4'],
+  norsk: ['M3 6h18v12H3z', 'M8 6v12', 'M3 12h18'],
+  paint: ['M12 21a9 9 0 1 1 9-9c0 2-1.5 3-3 3h-2a2 2 0 0 0-1.5 3.3A1.6 1.6 0 0 1 12 21z', 'M7.5 11h.01', 'M10.5 7.5h.01', 'M15 7.5h.01'],
+  image: ['M4 4h16v16H4z', 'M4 16l5-5 5 5', 'M13 14l2-2 5 5', 'M15 8.5h.01'],
+  sun: ['M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M12 2v2', 'M12 20v2', 'M4.9 4.9l1.4 1.4', 'M17.7 17.7l1.4 1.4', 'M2 12h2', 'M20 12h2', 'M4.9 19.1l1.4-1.4', 'M17.7 6.3l1.4-1.4'],
+  moon: ['M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z'],
+  plus: ['M12 5v14', 'M5 12h14'],
+  up: ['M12 19V5', 'M6 11l6-6 6 6'],
+  down: ['M12 5v14', 'M6 13l6 6 6-6'],
 };
+
+/** Current visual theme, set on <html data-theme> by app.js. */
+export function isModernTheme() {
+  return document.documentElement.dataset.theme === 'modern';
+}
+
+/**
+ * Mode icon: colourful SVG file in the playful theme, a line glyph in the
+ * modern theme (colour follows the mode colour via currentColor).
+ */
+export function modeIcon(mode, size, cls = '') {
+  if (isModernTheme() && mode.glyph) {
+    return h('span', { class: ('mode-glyph ' + cls).trim(), dataset: { mode: mode.id } }, icon(mode.glyph, Math.round(size * 0.55)));
+  }
+  return h('img', { src: mode.icon, alt: '', class: cls || false, width: size, height: size });
+}
 
 export function icon(name, size = 24) {
   const svg = document.createElementNS(SVG_NS, 'svg');

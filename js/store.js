@@ -108,9 +108,12 @@ export function titleFromText(text, max = 40) {
 
 // ---------- Chats ----------
 
-export async function createChat({ modeId, title = 'Neuer Chat' }) {
+export async function createChat({ modeId, title = 'Neuer Chat', thinking, model }) {
   const now = stamp();
   const chat = { id: newId(), title, modeId, createdAt: now, updatedAt: now };
+  // Assistant chat options (optional): thinking level and model override.
+  if (thinking) chat.thinking = thinking;
+  if (model) chat.model = model;
   await tx(['chats'], 'readwrite', (t) => t.objectStore('chats').add(chat));
   return chat;
 }

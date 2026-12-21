@@ -1,10 +1,10 @@
 // Hauptbereich: Begrüßung mit Modus-Kacheln oder Chatverlauf.
 
-import { h, icon, copyText, BlobUrls, downloadBlob } from './dom.js';
+import { h, icon, copyText, BlobUrls, downloadBlob, modeIcon } from './dom.js';
 import { renderInto } from '../markdown.js';
 import { noteFor } from '../chat-service.js';
 import { getBlob } from '../store.js';
-import { TEXTS } from '../texts.js';
+import { texts } from '../texts.js';
 
 export function createChatView({ onEditImage = () => {} } = {}) {
   const root = document.getElementById('chat');
@@ -34,14 +34,14 @@ export function createChatView({ onEditImage = () => {} } = {}) {
               h(
                 'button',
                 { type: 'button', class: 'mode-card', dataset: { mode: m.id }, onclick: () => onPick(m.id) },
-                h('img', { src: m.icon, alt: '', class: 'mode-card-icon', width: 64, height: 64 }),
+                modeIcon(m, 64, 'mode-card-icon'),
                 h('span', { class: 'mode-card-title' }, m.title),
                 h('span', { class: 'mode-card-desc' }, m.description),
               ),
             ),
           ),
         ]
-      : [h('p', { class: 'notice' }, TEXTS.errors.notConfigured)];
+      : [h('p', { class: 'notice' }, texts().errors.notConfigured)];
 
     root.replaceChildren(
       h('section', { class: 'welcome' }, h('h1', { class: 'welcome-title' }, name ? `Hallo ${name}!` : 'Hallo!'), ...content),
@@ -56,11 +56,12 @@ export function createChatView({ onEditImage = () => {} } = {}) {
     blobUrls.clear();
     pending.clear();
     list = h('ol', { class: 'messages', role: 'log', 'aria-label': 'Chatverlauf' });
+    const t = texts();
     const extra = mode.capabilities.imageOut
-      ? [h('p', { class: 'chat-intro-hint' }, TEXTS.paint.costHint), h('p', { class: 'chat-intro-hint' }, TEXTS.paint.formatHint), (introNote = h('p', { class: 'chat-intro-hint chat-intro-left' }, note))]
+      ? [h('p', { class: 'chat-intro-hint' }, t.paint.costHint), h('p', { class: 'chat-intro-hint' }, t.paint.formatHint), (introNote = h('p', { class: 'chat-intro-hint chat-intro-left' }, note))]
       : ((introNote = null), []);
     const intro = h('div', { class: 'chat-intro', dataset: { mode: mode.id } },
-      h('img', { src: mode.icon, alt: '', width: 40, height: 40 }),
+      modeIcon(mode, 40),
       h('div', { class: 'chat-intro-text' }, h('p', {}, mode.description), ...extra),
     );
     root.replaceChildren(intro, list);
@@ -94,7 +95,7 @@ export function createChatView({ onEditImage = () => {} } = {}) {
         bubble.appendChild(
           h('div', { class: 'painting' },
             h('div', { class: 'typing', 'aria-hidden': 'true' }, h('span'), h('span'), h('span')),
-            h('span', {}, TEXTS.paint.painting),
+            h('span', {}, texts().paint.painting),
           ),
         );
       } else if (msg.status === 'streaming' && !text) {
@@ -125,7 +126,7 @@ export function createChatView({ onEditImage = () => {} } = {}) {
         class: 'msg-image' + (out ? ' msg-image-out' : '') + (ref ? ' msg-image-ref' : ''),
         alt: out ? 'Gemaltes Bild' : ref ? 'Bild, das geändert werden soll' : 'Angehängtes Foto',
       });
-      wrap.appendChild(ref ? h('figure', { class: 'msg-ref' }, h('figcaption', {}, '✏️ ' + TEXTS.paint.editing), img) : img);
+      wrap.appendChild(ref ? h('figure', { class: 'msg-ref' }, h('figcaption', {}, '✏️ ' + texts().paint.editing), img) : img);
       blobUrls.get(p.blobId, getBlob).then((url) => {
         if (url) img.src = url;
         else img.alt = 'Bild nicht mehr vorhanden';
@@ -135,7 +136,7 @@ export function createChatView({ onEditImage = () => {} } = {}) {
   }
 
   function saveButton(blobId, createdAt) {
-    const btn = h('button', { type: 'button', class: 'copy-btn save-btn' }, icon('download', 18), h('span', {}, TEXTS.paint.save));
+    const btn = h('button', { type: 'button', class: 'copy-btn save-btn' }, icon('download', 18), h('span', {}, texts().paint.save));
     btn.addEventListener('click', async () => {
       const blob = await getBlob(blobId);
       if (!blob) return;
@@ -148,7 +149,7 @@ export function createChatView({ onEditImage = () => {} } = {}) {
   }
 
   function editButton(blobId) {
-    const btn = h('button', { type: 'button', class: 'copy-btn edit-btn' }, icon('edit', 18), h('span', {}, TEXTS.paint.edit));
+    const btn = h('button', { type: 'button', class: 'copy-btn edit-btn' }, icon('edit', 18), h('span', {}, texts().paint.edit));
     btn.addEventListener('click', async () => onEditImage(blobId, await blobUrls.get(blobId, getBlob)));
     return btn;
   }

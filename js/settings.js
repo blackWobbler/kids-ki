@@ -3,8 +3,9 @@
 // Der API-Key ist im Browser grundsätzlich auslesbar. Die echte Absicherung
 // sind Budget und Modell-Allowlist bei OpenRouter.
 
-import { APP, DEFAULT_MODELS, DEFAULT_LIMITS, PIN, AGE_GROUPS, AUTO_MODEL } from './config.js';
+import { APP, DEFAULT_MODELS, DEFAULT_LIMITS, PIN, AGE_GROUPS, AUTO_MODEL, PROFILE_TYPES } from './config.js';
 import { DEFAULT_PROMPTS } from './prompts.js';
+import { MODES } from './modes.js';
 
 const KEY_SETTINGS = APP.storagePrefix + 'settings';
 const KEY_PIN = APP.storagePrefix + 'pin';
@@ -13,6 +14,7 @@ const KEY_LAST_ERROR = APP.storagePrefix + 'lastError';
 const KEY_FLAGS = APP.storagePrefix + 'flags';
 const KEY_IMAGE_COUNT = APP.storagePrefix + 'imageCount';
 const KEY_LAST_REQUEST = APP.storagePrefix + 'lastRequest';
+const KEY_PREFS = APP.storagePrefix + 'prefs';
 
 let storage = globalThis.localStorage;
 
@@ -37,13 +39,38 @@ function writeJson(key, value) {
 function defaults() {
   return {
     settingsVersion: APP.settingsVersion,
-    profile: { name: '', ageGroup: 'kind', age: AGE_GROUPS.kind.defaultAge, birthDate: '' },
+    // type: 'auto' follows the age (kind/teen); kind, teen and adult are fixed.
+    profile: { name: '', ageGroup: 'kind', age: AGE_GROUPS.kind.defaultAge, birthDate: '', type: 'auto' },
     apiKey: '',
     models: { ...DEFAULT_MODELS },
     autoModels: false,
     limits: { ...DEFAULT_LIMITS },
     prompts: {}, // nur Abweichungen vom Standard
+    // Tiles on the welcome screen. enabled: null = default for the profile type.
+    tiles: { enabled: null, order: MODES.map((m) => m.id) },
+    // Models the user can pick in the assistant chat (adult profile).
+    adultModels: [],
   };
+}
+
+const MODE_IDS = MODES.map((m) => m.id);
+
+function sanitizeTiles(t, d) {
+  const known = (list) => (Array.isArray(list) ? list.filter((id, i) => MODE_IDS.includes(id) && list.indexOf(id) === i) : null);
+  const order = known(t && t.order) || [...d.order];
+  // Modes added later are appended, so every mode keeps a position.
+  for (const id of MODE_IDS) if (!order.includes(id)) order.push(id);
+  return { enabled: known(t && t.enabled), order };
+}
+
+function sanitizeModelList(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const v of list) {
+    const slug = typeof v === 'string' ? v.trim() : '';
+    if (slug && !out.includes(slug)) out.push(slug);
+  }
+  return out.slice(0, 20);
 }
 
 /** Altersstufe aus dem Alter. */
@@ -71,12 +98,25 @@ function withAgeGroup(profile, now = new Date()) {
   // Geburtsdatum geht vor; ohne es bleibt das gespeicherte Alter als Rückfall.
   const fromBirth = ageFromBirthDate(profile.birthDate, now);
   const age = fromBirth ?? (Math.round(Number(profile.age)) || AGE_GROUPS[profile.ageGroup]?.defaultAge || AGE_GROUPS.kind.defaultAge);
-  return { ...profile, age, ageGroup: ageGroupFor(age) };
+  const type = PROFILE_TYPES.includes(profile.type) ? profile.type : 'auto';
+  return { ...profile, type, age, ageGroup: type === 'auto' ? ageGroupFor(age) : type };
 }
 
-function migrate(s) {
-  // Platz für künftige Migrationen: if (s.settingsVersion < 2) { ...; s.settingsVersion = 2; }
-  return s;
+/** Upgrades stored settings to the current settingsVersion. Keeps all existing data. */
+export function migrate(s) {
+  if (!s || typeof s !== 'object') return {};
+  // Fresh install: nothing to migrate.
+  if (!Object.keys(s).length) return {};
+  const out = { ...s };
+  if (!(out.settingsVersion >= 2)) {
+    // v1 had no profile type, tiles or extra models. The age keeps deciding
+    // kind/teen. Tiles stay on the per-group defaults (enabled: null): a kid
+    // keeps exactly the five v1 tiles, a teen gets the new teen tiles.
+    out.profile = { ...(out.profile || {}), type: 'auto' };
+    out.tiles = { enabled: null, order: [...MODE_IDS] };
+    out.settingsVersion = 2;
+  }
+  return out;
 }
 
 /** Liefert die vollständigen Einstellungen (Defaults + Gespeichertes). */
@@ -97,6 +137,8 @@ export function getSettings() {
     autoModels: saved.autoModels === true,
     limits: { ...d.limits, ...(saved.limits || {}) },
     prompts: { ...(saved.prompts || {}) },
+    tiles: sanitizeTiles(saved.tiles, d.tiles),
+    adultModels: sanitizeModelList(saved.adultModels),
   };
 }
 
@@ -111,6 +153,8 @@ export function updateSettings(patch) {
   };
   if (typeof patch.apiKey === 'string') next.apiKey = patch.apiKey.trim();
   if (typeof patch.autoModels === 'boolean') next.autoModels = patch.autoModels;
+  if (patch.tiles) next.tiles = sanitizeTiles({ ...cur.tiles, ...patch.tiles }, cur.tiles);
+  if (patch.adultModels) next.adultModels = sanitizeModelList(patch.adultModels);
   next.limits = sanitizeLimits(next.limits);
   writeJson(KEY_SETTINGS, next);
   return next;
@@ -255,7 +299,8 @@ export function getLastError() {
  * dort gilt immer das eingetragene Bild-Modell.
  */
 export function effectiveModel(kind, s = getSettings()) {
-  if (s.autoModels && kind !== 'image') return AUTO_MODEL;
+  // "Gründlich" and "Experte" are an explicit choice and never use auto.
+  if (s.autoModels && (kind === 'chat' || kind === 'vision')) return AUTO_MODEL;
   return s.models[kind];
 }
 
@@ -299,6 +344,20 @@ export function setFlag(name, value = true) {
   const f = readJson(KEY_FLAGS, {});
   f[name] = Boolean(value);
   writeJson(KEY_FLAGS, f);
+}
+
+// ---------- User preferences (no PIN), e.g. colour scheme, language level ----------
+
+export function getPref(name, fallback = null) {
+  const p = readJson(KEY_PREFS, {});
+  return Object.prototype.hasOwnProperty.call(p, name) ? p[name] : fallback;
+}
+
+export function setPref(name, value) {
+  const p = readJson(KEY_PREFS, {});
+  if (value === null || value === undefined) delete p[name];
+  else p[name] = value;
+  writeJson(KEY_PREFS, p);
 }
 
 /** Löscht alle Einstellungen dieser App (nicht die Chats, siehe store.clearAll). */

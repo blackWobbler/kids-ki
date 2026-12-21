@@ -70,15 +70,16 @@ In der App:
 
 ### Profil (eine Installation = ein Kind)
 
-Felder: Name oder Spitzname, Geburtsdatum. Name und Alter gehen über den System-Prompt (und beim Malen über den Wunsch) an die KI, das Geburtsdatum nie. Das Alter wird bei jedem Laden aus dem Geburtsdatum und dem heutigen Datum berechnet (bei älteren Installationen ohne Geburtsdatum bleibt das gespeicherte Alter als Rückfall). Die Altersstufe ergibt sich aus dem Alter (bis 11 `kind`, ab 12 `teen`) und wählt die Prompt-Bausteine `age.*` und `paint.*` sowie den App-Titel.
+Felder: Name oder Spitzname, Geburtsdatum. Name und Alter gehen über den System-Prompt (und beim Malen über den Wunsch) an die KI, das Geburtsdatum nie. Das Alter wird bei jedem Laden aus dem Geburtsdatum und dem heutigen Datum berechnet (bei älteren Installationen ohne Geburtsdatum bleibt das gespeicherte Alter als Rückfall). Die Altersstufe ergibt sich aus der Profil-Art (`profile.type`: `auto`, `kind`, `teen`, `adult`; Standard `auto`). Bei `auto` entscheidet das Alter (bis 11 `kind`, ab 12 `teen`); `adult` wird nie aus dem Alter abgeleitet. Die Altersstufe wählt die Prompt-Bausteine `age.*` und `paint.*`, den App-Titel (`kind`: „Kinder-KI“, sonst „AI Assistant“), das Design (`kind`: verspielt, sonst modern) und die Standard-Kacheln.
 
 ### Prompt-Aufbau
 
 Jede Anfrage bekommt einen System-Prompt aus drei Teilen:
 
-1. Basis-Prompt (für alle Modi): Sicherheitsregeln, Sprache Deutsch, altersgerechter Ton, bei heiklen Themen auf Eltern oder Vertrauenspersonen verweisen, keine persönlichen Daten erfragen.
-2. Altersstufen-Baustein (`kind` oder `teen`).
+1. Basis-Prompt (für alle Modi): Sicherheitsregeln, Sprache Deutsch, altersgerechter Ton, bei heiklen Themen auf Eltern oder Vertrauenspersonen verweisen, keine persönlichen Daten erfragen. Für `adult` stattdessen `base.adult` (ohne Kinderschutz-Regeln).
+2. Altersstufen-Baustein (`kind`, `teen` oder `adult`).
 3. Modus-Prompt.
+4. Nur Sprachkacheln (nicht für `kind`): `lang.level` mit `{level}` und `lang.translate.on` bzw. `lang.translate.off`.
 
 Platzhalter: `{name}`, `{alter}`. Alle drei Teile sind im Elternbereich editierbar und einzeln auf Standard zurücksetzbar.
 
@@ -106,9 +107,14 @@ Modi in Version 1:
 | Hausaufgaben-Hilfe (Standard) | Sokratisch: fragt nach, gibt Tipps, erklärt Schritte, verrät die Endlösung erst nach eigenem Versuch | ja |
 | Schreiben & Geschichten | Kreativer Schreibpartner, gibt Feedback statt fertiger Aufsätze für die Schule | nein |
 | Fragen & Quatschen | Freundlicher Gesprächspartner für Wissen und Alltagsfragen | ja |
-
 | English Chat | Antwortet ausschließlich auf Englisch (geht der Deutsch-Regel vor), Niveau nach Alter (10 J. ≈ A1/A2, 14 J. ≈ B1), höchstens eine freundliche Korrektur pro Antwort, kurze Antworten | ja |
 | Bilder malen | Malt ein Bild pro Nachricht über `POST /api/v1/images` (Standard `microsoft/mai-image-2.7-flash` über Azure, ca. 1–1,3 Cent; Alternative `google/gemini-nano-banana-3` über Vertex, 3,9 Cent). Standard ist immer ein neues Bild. Unter jedem Bild „Dieses Bild ändern“: Der nächste Wunsch verändert genau dieses Bild (Teil `image_ref` in der Kind-Nachricht, Vorschau mit × im Eingabefeld). Eigene Fotos (Kamera-Knopf) gehen als Vorlage mit. Hinweis auf die Kosten in der Einleitung, Zähler „Heute kannst du noch n Bilder malen“, Knopf „Bild speichern“. Tageslimit (Standard 10, 0 blendet den Modus aus). Format: Wörter wie „Querformat“ (16:9), „Hochformat“ (3:4), „quadratisch“ (1:1) im Wunsch setzen `aspect_ratio`, sonst `auto` (nur MAI) bzw. Standard des Modells. MAI liefert fest 1024 px Kantenlänge; höhere Auflösung (z. B. zum Drucken) nur mit Nano Banana (teurer). Dem Wunsch vorangestellt werden `mode.paint` (Grundregeln: keine Gewalt, kein Blut, keine echten Personen verändern; genannter Stil wird übernommen) und `paint.kind` bzw. `paint.teen` (Standardstil und Grusel-Grenze je Altersstufe: Kinder fröhlich/Kinderbuch, nichts Gruseliges; Jugendliche nicht kindlich, leicht schaurige Fantasy erlaubt). Alle im Elternbereich editierbar. | ja (Vorlage) |
+| Assistent (`assistant`) | Allgemeiner Chat für Jugendliche und Erwachsene. Denkstufen (siehe 8.), Knopf „Bild erstellen“ (schickt die Nachricht über den Malen-Weg, zählt zum Tageslimit). Ohne Knopf entsteht kein Bild; der Prompt weist auf den Knopf hin. Bei `adult` zusätzlich Modellwahl aus `adultModels` (nur bei „Normal“) | ja |
+| Norsk (`norsk`) | Wie English Chat, aber Norwegisch (Bokmål) | ja |
+
+Sprachkacheln (English Chat, Norsk) für `teen`/`adult`: Niveau A1, A2, B1, B2 (Standard B1) und deutsche Übersetzung (Standard aus) wählt der Nutzer selbst über dem Eingabefeld, ohne PIN. Gespeichert als Pref `lang.en` bzw. `lang.no`. Fehler werden freundlich nach der Antwort korrigiert. Für `kind` bleibt das Niveau nach Alter aus dem Modus-Prompt.
+
+Kacheln: Im Elternbereich an/aus und Reihenfolge (`tiles.enabled`, `tiles.order`). `enabled: null` heißt Standard der Altersstufe (`kind`: homework, writing, chat, english, paint; `teen`: assistant, english, norsk; `adult`: assistant). Ist genau eine Kachel an, öffnet die App sie direkt ohne Startseite.
 
 Der Modus wird beim Start eines Chats gewählt und ist pro Chat fest. Ein Moduswechsel startet einen neuen Chat.
 
@@ -127,20 +133,25 @@ Layout:
 - Hauptbereich leer: Begrüßung mit Namen und Modus-Kacheln.
 - Hauptbereich Chat: Sprechblasen (Kind rechts, KI links), Kopieren-Button an KI-Antworten, Bilder als Vorschau.
 - Eingabe: mehrzeilig, Enter sendet, Shift+Enter neue Zeile. Foto-Button und Drag-and-Drop nur in Modi mit `imageIn`. Senden wird während des Streamings zu Stopp.
-- Kopfzeile: aktueller Modus, Zahnrad für den Elternbereich.
+- Kopfzeile: aktueller Modus, Zahnrad für den Elternbereich. Im modernen Design zusätzlich Sonne/Mond für hell/dunkel.
+
+Design (`data-theme` an `<html>`): `playful` für `kind` (unverändert), `modern` für `teen`/`adult` (16 px, flache Karten, Linien-Icons, Titel „AI Assistant“). Im modernen Design folgt hell/dunkel dem System (`prefers-color-scheme`); der Schalter überschreibt das und speichert die Pref `colorScheme`. Entspricht die Wahl wieder dem System, wird die Pref gelöscht. `data-color-scheme` ist im modernen Design immer gesetzt (`light`/`dark`).
 
 Erster Start ohne Einrichtung: freundlicher Hinweis „Mama oder Papa müssen die App erst einrichten" mit Zahnrad-Verweis.
 
 ## 7. Elternbereich (PIN)
 
 - Ganz oben ein unauffälliger Datenschutz-Hinweis (Stil `hint-text`): Daten nur [ADDRESS] im Browser, kein eigener Server; Name und Alter gehen für altersgerechte und sichere Antworten an die KI, das Geburtsdatum nicht; Inhalte gehen über OpenRouter an den Anbieter (mit Guardrail: ZDR, kein Training).
-- Profil: Name oder Spitzname, Geburtsdatum (daraus Alter und Altersstufe).
+- Profil: Name oder Spitzname, Geburtsdatum (daraus Alter), Profil-Art (Automatisch nach Alter, Kind, Jugendlich, Erwachsen).
+- Kacheln: Liste mit Häkchen und Pfeilen nach oben/unten; mindestens eine Kachel muss an sein. Solange kein Häkchen geändert wurde, folgt die Liste dem Standard der Profil-Art.
 - OpenRouter-Key: Passwortfeld mit Anzeigen-Schalter, Button „Verbindung testen" (zeigt verbleibendes Budget über den Key-Info-Endpunkt).
 - Modelle:
   - Schalter „Modelle automatisch wählen“ (Default aus): an = Text und Fotos über `openrouter/auto`, aus = die Felder unten. Die Felder bleiben in beiden Fällen gespeichert. Bilder immer manuell (OpenRouter hat keine automatische Bildauswahl).
   - Chat-Modell (Default `openai/gpt-6-luna`)
   - Foto-Modell für Nachrichten mit Bild (Default `openai/gpt-6.2-sol`, im Live-Test zuverlässig bei Handschrift; `openrouter/auto` wählte ein zu schwaches Modell)
   - Bild-Modell für den Malen-Modus
+  - Modell „Gründlich“ (Default `openai/gpt-6.2-sol`) und „Experte“ (Default `google/gemini-4-neon`)
+  - Assistent: wählbare Modelle für Erwachsene (`adultModels`, ein Slug pro Zeile)
 - Prompts: Basis, Altersstufen, Modi. Jeweils mit „Zurücksetzen".
 - Limits: max. Antwortlänge (`max_tokens`), Kontextlänge (siehe 8.).
 - PIN ändern.
@@ -155,6 +166,7 @@ Der Elternbereich zeigt keine Chat-Inhalte.
 - Header: `Authorization: Bearer <key>`, `Content-Type: application/json`, `HTTP-Referer` (Seiten-URL), `X-OpenRouter-Title: Kinder-KI`, `X-OpenRouter-App-Visibility: hidden` (App erscheint nicht in öffentlichen Rankings). CORS-Preflight für alle Header geprüft.
 - Streaming: `stream: true`, `fetch` + `ReadableStream`, SSE-Zeilen parsen, Kommentarzeilen (`:`) ignorieren, `[DONE]` beenden. Fehler können auch mitten im Stream als `data`-Event mit `error` kommen. Stopp über `AbortController`; Teilantwort bleibt erhalten und wird als „abgebrochen" markiert. Abbruch stoppt bei unterstützten Anbietern auch die Abrechnung.
 - Text-Anfragen: `provider: { sort: 'latency' }` (Live-Test: Luna ohne Vorgabe 5,7–9,3 s, mit 1,7 s; Ursache vermutlich Standard-Routing über Anbieter, die das Modell für den Key nicht anbieten). `reasoning: { effort: 'none', exclude: true }` (Nachdenken aus). GPT-6 Luna/Terra denken sonst standardmäßig auf Stufe „medium“ und antworten auf einfache Fragen spürbar langsam. Nicht `low` verwenden: Bei Claude schaltet das Nachdenken erst ein, mit mindestens 1024 Tokens Budget (Live-Test: Geschichte abgeschnitten). Lehnt ein Modell 'none' ab (400, z. B. gpt-6.2-sol mit Pflicht-Nachdenken), einmal mit `low` wiederholen. Foto-Anfragen: Standard des Modells. Denkschritte werden nie angezeigt (nur `delta.content`).
+- Denkstufen im Assistenten (pro Chat gespeichert als `chat.thinking`, neuer Chat = „Normal“): Normal = Chat-Modell mit der Logik oben; Gründlich = `models.deep` mit `effort: 'medium'`; Experte = `models.expert` mit `effort: 'high'`. Gründlich und Experte ohne Rückfall (Sol und Neon lehnen `none` ab) und nie über `openrouter/auto`. Ein von Erwachsenen gewähltes Modell (`chat.model`) gilt nur bei „Normal“, mit `none` und Rückfall `low`.
 - Bilder im Input: Komprimierung per Canvas auf max. 1280 px, JPEG 0,8. Versand als `image_url` mit Data-URL.
 
 Kostenkontrolle:
@@ -181,18 +193,23 @@ Fehler-Mapping (kindgerechte Texte, technische Details nur in der Diagnose):
 `localStorage` (Schlüssel mit Präfix `kki.`):
 
 ```
-settingsVersion, profile {name, ageGroup}, apiKey,
-models {chat, vision, image}, prompts {...}, limits {...},
-pin {hash, salt}, firstRunDone
+settingsVersion (2), profile {name, birthDate, age, type}, apiKey,
+models {chat, vision, image, deep, expert}, autoModels, prompts {...}, limits {...},
+tiles {enabled | null, order[]}, adultModels[],
+pin {hash, salt}, firstRunDone, prefs {colorScheme, lang.en, lang.no, ...}
 ```
 
 IndexedDB `kinder-ki`, Version 1, mit Migrationsfunktion pro Version:
 
 ```
-chats    { id, title, modeId, createdAt, updatedAt, pinned?, titleCustom? }
+chats    { id, title, modeId, createdAt, updatedAt, pinned?, titleCustom?, thinking?, model? }
 messages { id, chatId, role, parts[], status, createdAt }   Index: chatId
 blobs    { id, mime, blob, createdAt }
 ```
+
+Migration v1 → v2 beim Lesen der Einstellungen: `profile.type = 'auto'`, `tiles = { enabled: null, order: alle Modi }`; alle übrigen Daten bleiben. Ein bestehendes Kinderprofil sieht danach genau die fünf bisherigen Kacheln. Leere Einstellungen (Neuinstallation) bleiben leer.
+
+Testversion (`/kids-ki-next/`): Präfix `kki-next.` und IndexedDB `kinder-ki-next`, weil alle github.io-Seiten eines Kontos denselben Origin teilen.
 
 `parts` ist eine Liste typisierter Bausteine:
 

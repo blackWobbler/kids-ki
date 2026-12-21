@@ -3,7 +3,7 @@
 //           https://openrouter.ai/docs/api/reference/errors-and-debugging
 
 import { APP } from './config.js';
-import { TEXTS } from './texts.js';
+import { texts } from './texts.js';
 
 /**
  * Fehlerart -> kindgerechter Text aus texts.js.
@@ -23,7 +23,8 @@ export class ApiError extends Error {
 
   get userMessage() {
     const map = { config: 'auth' };
-    return TEXTS.errors[map[this.kind] || this.kind] || TEXTS.errors.unknown;
+    const t = texts();
+    return t.errors[map[this.kind] || this.kind] || t.errors.unknown;
   }
 }
 

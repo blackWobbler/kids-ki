@@ -1,5 +1,10 @@
 // Alle Texte, die das Kind sieht. Zur inhaltlichen Überarbeitung freigegeben.
 // Die Schlüssel dürfen nicht umbenannt werden. Platzhalter: {name}
+//
+// TEXTS is the kids' version. MODERN_TEXTS overrides some of it for teens and
+// adults (no "Mama oder Papa", less playful). Use texts() for the active one.
+
+import { getSettings } from './settings.js';
 
 export const TEXTS = Object.freeze({
   errors: {
@@ -46,3 +51,43 @@ export const TEXTS = Object.freeze({
     unreadable: 'Das Bild lässt sich nicht öffnen. Probier ein anderes Foto.',
   },
 });
+
+// Same keys as TEXTS. Groups not listed here are taken from TEXTS unchanged.
+export const MODERN_TEXTS = Object.freeze({
+  ...TEXTS,
+  errors: {
+    ...TEXTS.errors,
+    auth: 'Mit der Einrichtung stimmt etwas nicht (API-Key). Das lässt sich im Einstellungsbereich hinter dem Zahnrad prüfen.',
+    budget: 'Das KI-Guthaben für diesen Zeitraum ist aufgebraucht.',
+    credits: 'Das KI-Guthaben ist aufgebraucht.',
+    unavailable: 'Der KI-Dienst ist gerade nicht erreichbar. Bitte gleich nochmal versuchen.',
+    blocked: 'Darauf kann ich leider nicht antworten.',
+    notConfigured: 'Die App ist noch nicht eingerichtet. Das geht über das Zahnrad oben rechts.',
+    imageBlocked: 'Dieses Bild kann ich leider nicht erstellen. Versuch eine andere Beschreibung.',
+    imageLimit: 'Das Tageslimit für Bilder ist erreicht. Morgen geht es wieder.',
+  },
+  paint: {
+    ...TEXTS.paint,
+    costHint: 'Ein Bild kostet ungefähr so viel wie 40 Textanfragen.',
+    formatHint: 'Tipp: „im Querformat“ oder „im Hochformat“ dazuschreiben. Mit „Dieses Bild ändern“ unter einem Bild arbeitest du daran weiter.',
+    editRemove: 'Nicht ändern, neues Bild erstellen',
+    left: 'Heute noch {n} Bilder.',
+    leftOne: 'Heute noch 1 Bild.',
+    none: 'Das Tageslimit für Bilder ist erreicht.',
+    painting: 'Bild wird erstellt…',
+  },
+});
+
+/** Texts for an age group ('kind' | 'teen' | 'adult'). */
+export function textsFor(ageGroup) {
+  return ageGroup === 'kind' ? TEXTS : MODERN_TEXTS;
+}
+
+/** Texts for the current profile. */
+export function texts() {
+  try {
+    return textsFor(getSettings().profile.ageGroup);
+  } catch {
+    return TEXTS;
+  }
+}

@@ -379,7 +379,7 @@ try {
     if ((await evaluate('return document.getElementById("composer-input").placeholder')) !== 'Write in English…') throw new Error('Platzhalter');
   });
 
-  await step('Titel folgt der Altersstufe (16 Jahre -> Jugend-KI)', async () => {
+  await step('Titel und Design folgen der Altersstufe (16 Jahre -> AI Assistant, modern)', async () => {
     const now = new Date();
     const y = now.getFullYear() - 16;
     const m = now.getMonth() + 1;
@@ -399,9 +399,104 @@ try {
     await waitFor('document.querySelector(".sticky-actions .form-msg").textContent.includes("Gespeichert")');
     await click('#parents-close');
     await waitFor('!document.getElementById("parents-dialog").open');
-    await waitFor('document.getElementById("mode-label").textContent === "Jugend-KI" && document.title === "Jugend-KI"');
+    await waitFor('document.getElementById("mode-label").textContent === "AI Assistant" && document.title === "AI Assistant"');
     await load();
-    if ((await text('#mode-label')) !== 'Jugend-KI') throw new Error('Titel nach Neuladen: ' + (await text('#mode-label')));
+    if ((await text('#mode-label')) !== 'AI Assistant') throw new Error('Titel nach Neuladen: ' + (await text('#mode-label')));
+    if ((await evaluate('return document.documentElement.dataset.theme')) !== 'modern') throw new Error('kein modernes Design');
+    const cards = await evaluate('return [...document.querySelectorAll(".mode-card")].map(c => c.dataset.mode).join()');
+    if (cards !== 'assistant,english,norsk') throw new Error('Kacheln: ' + cards);
+    if (await evaluate('return document.getElementById("theme-toggle").hidden')) throw new Error('Design-Schalter fehlt');
+    await shot('11-teen-start');
+  });
+
+  await step('Design-Schalter: hell/dunkel umschalten, bleibt nach Neuladen', async () => {
+    const scheme = () => evaluate('return document.documentElement.dataset.colorScheme');
+    const before = await scheme();
+    if (before !== 'light' && before !== 'dark') throw new Error('kein Farbschema: ' + before);
+    await click('#theme-toggle');
+    const after = await scheme();
+    if (after === before) throw new Error('Schalter ohne Wirkung');
+    await load();
+    if ((await scheme()) !== after) throw new Error('Wahl nicht gespeichert');
+    await shot('12-teen-' + after);
+    await click('#theme-toggle');
+    if ((await scheme()) !== before) throw new Error('zurück geht nicht');
+    const pref = await evaluate('return JSON.parse(localStorage.getItem("kki.prefs") || "{}").colorScheme ?? null');
+    if (pref !== null) throw new Error('Systemwahl sollte keinen Wert speichern: ' + pref);
+  });
+
+  await step('Assistent: Denkstufen, Bild erstellen, Gründlich nutzt Sol', async () => {
+    await click('.mode-card[data-mode="assistant"]');
+    await waitFor('!document.getElementById("composer").hidden && !document.getElementById("composer-controls").hidden');
+    const seg = await evaluate('return [...document.querySelectorAll(".segmented-btn")].map(b => b.dataset.value + ":" + b.getAttribute("aria-pressed")).join()');
+    if (seg !== 'normal:true,deep:false,expert:false') throw new Error('Denkstufen: ' + seg);
+    if (!(await evaluate('return Boolean(document.getElementById("image-toggle"))'))) throw new Error('Bild-Knopf fehlt');
+    if (await evaluate('return Boolean(document.getElementById("model-select"))')) throw new Error('Modellwahl nur für Erwachsene');
+    await click('.segmented-btn[data-value="deep"]');
+    await type('#composer-input', 'Erklär mir Photosynthese');
+    await click('#send-btn');
+    await waitFor('!document.getElementById("send-btn").classList.contains("is-stop") && document.querySelector(".msg-assistant")', 6000);
+    const req = await evaluate('return window.__mock.requests.filter(r => r.url.endsWith("/chat/completions")).pop().body');
+    if (req.model !== 'openai/gpt-6.2-sol' || req.reasoning.effort !== 'medium') throw new Error('Anfrage: ' + req.model + ' ' + JSON.stringify(req.reasoning));
+    await shot('13-assistent');
+    await click('#image-toggle');
+    if ((await evaluate('return document.getElementById("image-toggle").getAttribute("aria-pressed")')) !== 'true') throw new Error('Bild-Knopf nicht aktiv');
+    await type('#composer-input', 'Ein Leuchtturm im Sturm');
+    await click('#send-btn');
+    await waitFor('document.querySelector(".msg-image-out") && document.querySelector(".msg-image-out").naturalWidth === 1', 6000);
+    if ((await evaluate('return document.getElementById("image-toggle").getAttribute("aria-pressed")')) !== 'false') throw new Error('Bild-Knopf bleibt an');
+    // New chat starts on Normal again.
+    await click('#new-chat');
+    await click('.mode-card[data-mode="assistant"]');
+    await waitFor('document.querySelector(".segmented-btn[data-value=normal]") && document.querySelector(".segmented-btn[data-value=normal]").getAttribute("aria-pressed") === "true"');
+  });
+
+  await step('Norsk: Niveau und Übersetzung wählbar, gehen in den Prompt', async () => {
+    await click('#new-chat');
+    await click('.mode-card[data-mode="norsk"]');
+    await waitFor('document.getElementById("level-select")');
+    if ((await evaluate('return document.getElementById("level-select").value')) !== 'B1') throw new Error('Standard nicht B1');
+    if ((await evaluate('return document.getElementById("translate-toggle").getAttribute("aria-pressed")')) !== 'false') throw new Error('Übersetzung an');
+    if (await evaluate('return Boolean(document.querySelector(".segmented"))')) throw new Error('Denkstufen in Norsk');
+    await evaluate('const s = document.getElementById("level-select"); s.value = "A2"; s.dispatchEvent(new Event("change")); return true;');
+    await click('#translate-toggle');
+    await type('#composer-input', 'Hei!');
+    await click('#send-btn');
+    await waitFor('!document.getElementById("send-btn").classList.contains("is-stop") && document.querySelector(".msg-assistant")', 6000);
+    const sys = await evaluate('return window.__mock.requests.filter(r => r.url.endsWith("/chat/completions")).pop().body.messages[0].content');
+    if (!sys.includes('A2') || !sys.includes('Deutsche Übersetzung: eingeschaltet')) throw new Error('Prompt: ' + sys.slice(-400));
+    await shot('14-norsk');
+  });
+
+  await step('Erwachsen: nur Assistent -> öffnet direkt, Modellwahl', async () => {
+    await click('#open-parents');
+    await waitFor('document.getElementById("pin-check")');
+    await type('#pin-check', '4711');
+    await click('#parents-body button[type=submit]');
+    await waitFor('document.getElementById("set-type")');
+    await evaluate('const s = document.getElementById("set-type"); s.value = "adult"; s.dispatchEvent(new Event("change", { bubbles: true })); return true;');
+    const ticked = await evaluate('return [...document.querySelectorAll("#tile-list input:checked")].map(i => i.id).join()');
+    if (ticked !== 'tile-assistant') throw new Error('Standard-Kacheln Erwachsen: ' + ticked);
+    await type('#set-adultmodels', 'anthropic/claude-haiku-5.5\nopenai/gpt-6.1-terra');
+    await click('#parents-body .settings button[type=submit]');
+    await waitFor('document.querySelector(".sticky-actions .form-msg").textContent.includes("Gespeichert")');
+    await click('#parents-close');
+    await waitFor('!document.getElementById("parents-dialog").open');
+    await send('Page.navigate', { url: base });
+    await waitFor('document.readyState === "complete" && !document.getElementById("composer").hidden && document.getElementById("model-select")');
+    if (await evaluate('return Boolean(document.querySelector("#chat .mode-card"))')) throw new Error('Startseite statt direkt Assistent');
+    const opts = await evaluate('return [...document.querySelectorAll("#model-select option")].map(o => o.value).join()');
+    if (opts !== ',anthropic/claude-haiku-5.5,openai/gpt-6.1-terra') throw new Error('Modelle: ' + opts);
+    await evaluate('const s = document.getElementById("model-select"); s.value = "anthropic/claude-haiku-5.5"; s.dispatchEvent(new Event("change")); return true;');
+    await type('#composer-input', 'Hallo');
+    await click('#send-btn');
+    await waitFor('!document.getElementById("send-btn").classList.contains("is-stop") && document.querySelector(".msg-assistant")', 6000);
+    const body = await evaluate('return window.__mock.requests.filter(r => r.url.endsWith("/chat/completions")).pop().body');
+    if (body.model !== 'anthropic/claude-haiku-5.5') throw new Error('Modell: ' + body.model);
+    if (body.messages[0].content.includes('Kummer')) throw new Error('Kinder-Regeln im Erwachsenen-Prompt');
+    await click('.segmented-btn[data-value="expert"]');
+    if (!(await evaluate('return document.getElementById("model-select").disabled'))) throw new Error('Modellwahl bei Experte aktiv');
+    await shot('15-erwachsen');
   });
 
   if (errors.length) results.push('\nBrowser-Fehler:\n' + errors.map((e) => '  ' + e).join('\n'));

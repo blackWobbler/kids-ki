@@ -1,6 +1,6 @@
 # Kinder-KI
 
-Kindgerechte KI-Chat-App für Kinder von etwa 8 bis 15 Jahren, als günstige Alternative zu einem ChatGPT- oder Gemini-Abo. Abgerechnet wird nach Verbrauch über [OpenRouter](https://openrouter.ai), mit festem Monatsbudget pro Kind. Im Test kosteten Textfragen meist unter 0,1 Cent, ein gemaltes Bild etwa 1 Cent.
+Kindgerechte KI-Chat-App für Kinder von etwa 8 bis 15 Jahren (mit modernem Design „AI Assistant“ auch für Jugendliche und Erwachsene), als günstige Alternative zu einem ChatGPT- oder Gemini-Abo. Abgerechnet wird nach Verbrauch über [OpenRouter](https://openrouter.ai), mit festem Monatsbudget pro Kind. Im Test kosteten Textfragen meist unter 0,1 Cent, ein gemaltes Bild etwa 1 Cent.
 
 **App:** https://blackwobbler.github.io/kids-ki/
 
@@ -13,6 +13,10 @@ Die App ist eine reine Webseite ohne Server. Einstellungen, Key und Chats bleibe
 - **Fragen & Quatschen:** Wissensfragen und Alltag.
 - **English Chat:** unterhält sich nur auf Englisch, das Niveau passt zum Alter.
 - **Bilder malen:** malt Bilder nach Beschreibung und kann sie auf Wunsch verändern („Dieses Bild ändern“). Mit Tageslimit, im Standard 10 Bilder pro Tag.
+- **Assistent** (Jugendliche und Erwachsene): normaler Chat ohne Modus-Wahl. Denkstufen „Normal“ (Standard, günstig), „Gründlich“ und „Experte“ für schwierige Aufgaben; jeder neue Chat startet wieder mit „Normal“. Mit dem Knopf „Bild erstellen“ wird aus der Nachricht ein Bild. Erwachsene können zusätzlich ein Modell aus einer Liste wählen, die die Eltern hinterlegen.
+- **Norsk:** Norwegisch üben (Bokmål). In English Chat und Norsk wählen Jugendliche und Erwachsene das Niveau selbst (A1 bis B2, Standard B1) und schalten eine deutsche Übersetzung bei Bedarf ein.
+- **Profil-Art und Kacheln:** Im Elternbereich lässt sich festlegen, ob das Profil „Kind“, „Jugendlich“, „Erwachsen“ oder „Automatisch nach Alter“ ist, und welche Kacheln in welcher Reihenfolge erscheinen. Ist nur eine Kachel an, öffnet die App sie direkt. Standard: Kind = die fünf Kinder-Kacheln, Jugendlich = Assistent, English Chat, Norsk, Erwachsen = nur Assistent.
+- **Design:** Kinder behalten das verspielte Design. Jugendliche und Erwachsene bekommen ein ruhiges, modernes Design mit hellem und dunklem Modus (folgt dem System, umschaltbar über Sonne/Mond oben rechts).
 - Ton, Sprachniveau und Malstil richten sich nach dem Alter. Es gibt Sicherheitsregeln für alle Modi, und alle Anweisungen an die KI lassen sich im Elternbereich anpassen.
 - Die Kinder sehen ihr Restguthaben in Dollar. Chats lassen sich anheften, umbenennen und als Datei sichern.
 
@@ -36,15 +40,18 @@ Unter **Guardrails** eine Regel anlegen und dem Key zuweisen:
 
 - **Modus:** „Only allow the selection“.
 - **Anbieter**, zum Beispiel: `google-vertex`, `amazon-bedrock`, `azure`. Das sind große Cloud-Anbieter mit klaren Datenschutzzusagen.
-- **Modelle**: Diese fünf braucht die App in der Standard-Einstellung. Nimm jeweils den Eintrag ohne „Pro“, „(batch)“ oder andere Zusätze:
+- **Modelle**: Diese sechs braucht die App in der Standard-Einstellung. Nimm jeweils den Eintrag ohne „Pro“, „(batch)“ oder andere Zusätze:
 
   | Anzeigename | Technischer Name | Wofür |
   | - | - | - |
   | GPT-6 Luna | `openai/gpt-6-luna` | Text-Chat (Standard) |
   | Claude Haiku 5.5 | `anthropic/claude-haiku-5.5` | Text, wenn „automatisch wählen“ an ist |
   | GPT-6.1 Terra | `openai/gpt-6.1-terra` | Text, wenn „automatisch wählen“ an ist |
-  | GPT-6.2 Sol | `openai/gpt-6.2-sol` | Fotos von Arbeitsblättern |
-  | MAI-Image-2.7 Flash | `microsoft/mai-image-2.7-flash` | Bilder malen |
+  | GPT-6.2 Sol | `openai/gpt-6.2-sol` | Fotos von Arbeitsblättern, Denkstufe „Gründlich“ |
+  | Gemini 4 Neon | `google/gemini-4-neon` | Denkstufe „Experte“ |
+  | MAI-Image-2.7 Flash | `microsoft/mai-image-2.7-flash` | Bilder malen, „Bild erstellen“ |
+
+  Modelle, die Erwachsene im Assistenten selbst wählen sollen, müssen ebenfalls im Guardrail stehen.
 
 - **Datenschutz:** Zero Data Retention (ZDR) einschalten und Training mit deinen Daten ausschließen.
 
@@ -56,7 +63,7 @@ Unter **Guardrails** eine Regel anlegen und dem Key zuweisen:
 
 Alle Angaben und Chats bleiben im Browser auf diesem Gerät, die App hat keinen eigenen Server. Name und Alter stehen in den Anweisungen an die KI und gehen damit über OpenRouter an den KI-Anbieter. Wer den echten Vornamen nicht weitergeben möchte, trägt einen Spitznamen ein. Das Geburtsdatum verlässt das Gerät nicht. Ein entsprechender Hinweis steht oben im Elternbereich.
 
-Bis 11 Jahre gelten Ton und Malstil für Kinder, ab 12 für Jugendliche. Jeder Browser hat seine eigenen Daten. Auf jedem Rechner muss die App also einzeln eingerichtet werden, und Chats wandern nicht zwischen Geräten.
+Bei „Automatisch nach Alter“ gelten bis 11 Jahre Ton und Malstil für Kinder, ab 12 für Jugendliche. „Erwachsen“ muss ausdrücklich eingestellt werden; dann entfallen die Kinderschutz-Regeln im Prompt. Jeder Browser hat seine eigenen Daten. Auf jedem Rechner muss die App also einzeln eingerichtet werden, und Chats wandern nicht zwischen Geräten.
 
 ## Sicherheit: was die PIN kann und was nicht
 
@@ -91,5 +98,7 @@ python3 -m http.server 8765
 node tests/run-headless.mjs   # Kernmodule (headless Chrome)
 node tests/e2e.mjs            # Oberfläche mit simulierter API
 ```
+
+Testversion: `https://blackwobbler.github.io/kids-ki-next/` (Repo `kids-ki-next`). Sie erkennt sich an der Adresse und speichert unter eigenem Präfix (`kki-next.`, IndexedDB `kinder-ki-next`), stört die echte App also nicht, obwohl beide auf derselben Domain liegen.
 
 Selbst hosten: Repo forken, dann unter Settings → Pages den Branch `main` und den Ordner `/ (root)` wählen.
