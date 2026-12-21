@@ -7,6 +7,16 @@
 - Erst implementieren, wenn der Nutzer ausdrücklich zustimmt (z. B. „mach das“, „setz das um“, „ja, bitte“).
 - Reine Fehlerbehebungen und vom Nutzer klar beauftragte Änderungen dürfen direkt umgesetzt werden.
 
+## Bilder ansehen (8-MB-Grenze)
+
+- Bilder, die per `read_file` gelesen werden, landen als Base64-PNG im Chat (ein 1600×900-WebP wird ca. 1,5 MB groß). Ab 8 MB Gesamt-Input lehnt OpenRouter jede weitere Anfrage ab, und der Chat ist dauerhaft unbrauchbar.
+- Niemals Bilddateien aus `assets/` (insbesondere `assets/seasons/originals/` und `assets/seasons/dark/`) oder große Screenshots direkt mit `read_file` öffnen.
+- Für Maße, Format und Dateigröße `sips -g pixelWidth -g pixelHeight`, `file` oder `ls -l` verwenden.
+- Zum Ansehen nur Vorschaubilder aus `scripts/thumb.sh` lesen (Ausgabe in `.thumbs/`, nicht in Git):
+  - `scripts/thumb.sh <bild> …` erzeugt je Bild ein JPEG mit 512 px Breite (ca. 0,15 MB im Chat).
+  - `scripts/thumb.sh --sheet <bild> …` erzeugt eine Übersicht aller Bilder in einem Bild (26 Motive ca. 1 MB im Chat).
+- Höchstens etwa 3 Übersichten oder 20 Einzel-Vorschauen pro Chat. Screenshots aus Tests ebenfalls erst mit `scripts/thumb.sh` verkleinern.
+
 ## Vor dem Abschluss
 
 - Tests ausführen: `node tests/run-headless.mjs` und `node tests/e2e.mjs` (dafür muss ein lokaler Server auf Port 8765 laufen).
