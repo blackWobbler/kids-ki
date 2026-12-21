@@ -22,3 +22,9 @@
 - Tests ausführen: `node tests/run-headless.mjs` und `node tests/e2e.mjs` (dafür muss ein lokaler Server auf Port 8765 laufen).
 - Bei Verhaltensänderungen `README.md`, `SPEC.md` und `PROJECT_LOG.md` aktualisieren.
 - Committen und pushen nur nach ausdrücklichem OK des Nutzers.
+
+## Testseite aktualisieren
+
+- Die Testversion `https://blackwobbler.github.io/kids-ki-next/` (Remote `next`) liefert GitHub Pages vom Branch `main` aus, nicht von `next`. Lokal wird auf dem Branch `next` gearbeitet.
+- Nach einem Commit auf `next` die Testseite mit `git push next next:main` aktualisieren (zusätzlich zu `git push next next`). Sonst bleibt sie auf dem alten Stand, und neue Dateien liefern 404.
+- Die echte App (`https://blackwobbler.github.io/kids-ki/`, Remote `origin`, Branch `main`) nur nach ausdrücklichem OK des Nutzers anfassen.
