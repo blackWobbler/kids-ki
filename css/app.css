@@ -725,6 +725,39 @@ body {
 .tile-item label { flex: 1; font-weight: 600; font-size: 0.95rem; }
 .tile-item .icon-btn { width: 36px; height: 36px; }
 
+/* ---------- Seasonal picture (sidebar) ---------- */
+
+/* Watercolour on cream paper: multiply lets the paper melt into light
+   backgrounds; the mask fades the edges so no rectangle is visible. */
+.season-side {
+  flex: none;
+  background-repeat: no-repeat;
+  background-size: cover;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+  height: 130px;
+  margin: 0 -0.5rem;
+  background-position: center 80%;
+  mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 55%, transparent 100%);
+}
+.season-toggle {
+  align-self: center;
+  padding: 0.2rem 0.5rem;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.8rem;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.season-toggle:hover { color: var(--text); }
+/* Low windows: the chat list needs the room more than the picture. */
+@media (max-height: 699px) {
+  .season-side, .season-toggle { display: none; }
+}
+
 /* ---------- Modern theme (teens and adults) ---------- */
 
 [data-theme="modern"] {
@@ -804,6 +837,15 @@ body {
 [data-theme="modern"][data-color-scheme="dark"] [data-mode="paint"] { --mode-color: #f58cb6; }
 [data-theme="modern"][data-color-scheme="dark"] [data-mode="assistant"] { --mode-color: #8b93ff; }
 [data-theme="modern"][data-color-scheme="dark"] [data-mode="norsk"] { --mode-color: #ff7a85; }
+
+/* Dark: multiply would turn the picture black. Instead a dimmed, slightly
+   desaturated picture at low opacity; the paper becomes a faint glow. */
+[data-theme="modern"][data-color-scheme="dark"] .season-side {
+  mix-blend-mode: normal;
+  opacity: 0.32;
+  filter: brightness(0.75) saturate(0.85);
+  mask-image: radial-gradient(ellipse 45% 45% at 50% 55%, #000 10%, transparent 100%);
+}
 
 [data-theme="modern"] .btn { border-radius: var(--radius-small); }
 [data-theme="modern"] .btn:active { transform: none; }

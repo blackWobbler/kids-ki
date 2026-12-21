@@ -379,6 +379,51 @@ try {
     if ((await evaluate('return document.getElementById("composer-input").placeholder')) !== 'Write in English…') throw new Error('Platzhalter');
   });
 
+  await step('Jahreszeiten-Bild: Seitenleiste, auch im Chat, abschaltbar, bei niedrigem Fenster aus, keine Überlappung', async () => {
+    const vis = () => evaluate(`const el = document.getElementById('season-side'); return !el.hidden && getComputedStyle(el).display !== 'none' && getComputedStyle(el).backgroundImage.includes('assets/seasons/') && el.getBoundingClientRect().height > 50;`);
+    await click('#new-chat');
+    await waitFor('document.querySelector("#chat .welcome")');
+    if (!(await vis())) throw new Error('Bild fehlt auf Startseite');
+    const ok = await evaluate(`const u = getComputedStyle(document.getElementById('season-side')).backgroundImage.match(/url\\("?(.*?)"?\\)/)[1]; const img = new Image(); img.src = u; try { await img.decode(); } catch { return false; } return u.endsWith('.webp') && img.naturalWidth === 1600 && img.naturalHeight === 900;`);
+    if (!ok) throw new Error('Bilddatei nicht ladbar');
+    await shot('10a-season-kind');
+    await click('.mode-card[data-mode="chat"]');
+    if (!(await vis())) throw new Error('Bild fehlt im Chat');
+    await click('#new-chat');
+    await click('#season-toggle');
+    if (!(await evaluate('return document.getElementById("season-side").hidden'))) throw new Error('Ausblenden wirkt nicht');
+    await load();
+    if (!(await evaluate('return document.getElementById("season-side").hidden'))) throw new Error('Wahl nicht gespeichert');
+    if ((await text('#season-toggle')) !== 'Jahreszeiten-Bild zeigen') throw new Error('Knopftext');
+    await click('#season-toggle');
+    if (!(await vis())) throw new Error('Einblenden wirkt nicht');
+    const pref = await evaluate('return JSON.parse(localStorage.getItem("kki.prefs") || "{}").seasonVisual ?? null');
+    if (pref !== null) throw new Error('Standard sollte keinen Wert speichern: ' + pref);
+    // Low window: picture and toggle are hidden by CSS.
+    await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 600, deviceScaleFactor: 1, mobile: false });
+    try {
+      await waitFor('getComputedStyle(document.getElementById("season-side")).display === "none" && getComputedStyle(document.getElementById("season-toggle")).display === "none"');
+      await shot('10b-season-low');
+    } finally {
+      await send('Emulation.clearDeviceMetricsOverride');
+    }
+    await waitFor('getComputedStyle(document.getElementById("season-side")).display !== "none"');
+    // Many chats: the list scrolls and never overlaps the picture.
+    const ids = await evaluate(`const s = await import('/js/store.js'); const ids = []; for (let i = 1; i <= 30; i++) ids.push((await s.createChat({ modeId: 'chat', title: 'Test ' + i })).id); return ids;`);
+    try {
+      await load();
+      await waitFor('document.querySelectorAll(".chat-item").length >= 30');
+      const geo = await evaluate(`const w = document.querySelector('.chat-list-wrap'); const s = document.getElementById('season-side'); return { wrapBottom: w.getBoundingClientRect().bottom, sideTop: s.getBoundingClientRect().top, scrolls: w.scrollHeight > w.clientHeight, sideH: s.getBoundingClientRect().height };`);
+      if (geo.wrapBottom > geo.sideTop + 0.5) throw new Error('Überlappung: ' + JSON.stringify(geo));
+      if (!geo.scrolls) throw new Error('Liste scrollt nicht: ' + JSON.stringify(geo));
+      if (geo.sideH < 50) throw new Error('Bild zusammengedrückt: ' + JSON.stringify(geo));
+      await shot('10c-season-30-chats');
+    } finally {
+      await evaluate(`const s = await import('/js/store.js'); for (const id of ${JSON.stringify(ids)}) await s.deleteChat(id); return true;`);
+      await load();
+    }
+  });
+
   await step('Titel und Design folgen der Altersstufe (16 Jahre -> AI Assistant, modern)', async () => {
     const now = new Date();
     const y = now.getFullYear() - 16;

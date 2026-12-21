@@ -137,6 +137,19 @@ Layout:
 
 Design (`data-theme` an `<html>`): `playful` für `kind` (unverändert), `modern` für `teen`/`adult` (16 px, flache Karten, Linien-Icons, Titel „AI Assistant“). Im modernen Design folgt hell/dunkel dem System (`prefers-color-scheme`); der Schalter überschreibt das und speichert die Pref `colorScheme`. Entspricht die Wahl wieder dem System, wird die Pref gelöscht. `data-color-scheme` ist im modernen Design immer gesetzt (`light`/`dark`).
 
+Jahreszeiten-Bild (`js/seasons.js`, `js/ui/season.js`): Ein Aquarell als kleiner Ausschnitt (130 px hoch) unten in der Seitenleiste über dem KI-Guthaben, auf der Startseite und im Chat. Nur in der Seitenleiste, weil es hinter den Kacheln der Startseite kaum zu sehen war und Erwachsene die Startseite nicht sehen. Die Chat-Liste darüber scrollt und überlappt das Bild nie (`flex: none` für das Bild). Unter 700 px Fensterhöhe sind Bild und Schalter ausgeblendet (`@media (max-height: 699px)`). Bilder: `assets/seasons/*.webp`, 1600×900, je etwa 35–115 KB; es wird nur das aktuelle geladen. Originale liegen in `assets/seasons/originals/` (nicht im Git). Auswahl nach lokalem Datum, geprüft bei jedem Ansichtswechsel. 26 Motive. Bei Überschneidung gewinnt der erste Treffer dieser Liste:
+
+1. Silvester/Neujahr (31.12.–1.1.): `newyear`
+2. Weihnachten (24.–26.12.): `christmas`
+3. Geburtstag (Tag und Monat aus `profile.birthDate`; 29.2. zählt in Nicht-Schaltjahren am 28.2.): `birthday`
+4. Einzelne Feiertage: Nikolaus (6.12.) `nikolaus`, St. Martin (8.–12.11.) `st-martin`, Halloween (25.–31.10.) `halloween`, Muttertag (2. Sonntag im Mai) `mothersday`, Syttende Mai (17.5.) `syttende-mai`
+5. Advent: `advent-1` … `advent-4` jeweils vom Adventssonntag bis zum Samstag vor dem nächsten, der 4. bis 23.12. (1. Advent = Sonntag zwischen 27.11. und 3.12.). Fällt der 4. Advent auf den 24.12., erscheint `advent-4` nicht. 27.–30.12.: Monatsbild `12-december`
+6. Karneval (Weiberfastnacht bis Aschermittwoch, Ostern −52 bis −46 Tage): `carneval`
+7. Ostern (Ostersonntag −14 bis +7 Tage, Meeus/Jones/Butcher): `easter`
+8. Sonst das Monatsbild `01-january` … `12-december`
+
+Helles Design: `mix-blend-mode: multiply`, damit das cremefarbene Papier im Hintergrund verschwindet, dazu Masken für weiche Ränder. Dunkles Design: ohne Multiply, gedimmt (`opacity` 0,32, `brightness` 0,75), engere Maske. Schalter „Bild ausblenden“ unten in der Seitenleiste, ohne PIN, Pref `seasonVisual` (nur `false` wird gespeichert; Standard an).
+
 Erster Start ohne Einrichtung: freundlicher Hinweis „Mama oder Papa müssen die App erst einrichten" mit Zahnrad-Verweis.
 
 ## 7. Elternbereich (PIN)
@@ -196,7 +209,7 @@ Fehler-Mapping (kindgerechte Texte, technische Details nur in der Diagnose):
 settingsVersion (2), profile {name, birthDate, age, type}, apiKey,
 models {chat, vision, image, deep, expert}, autoModels, prompts {...}, limits {...},
 tiles {enabled | null, order[]}, adultModels[],
-pin {hash, salt}, firstRunDone, prefs {colorScheme, lang.en, lang.no, ...}
+pin {hash, salt}, firstRunDone, prefs {colorScheme, lang.en, lang.no, seasonVisual, ...}
 ```
 
 IndexedDB `kinder-ki`, Version 1, mit Migrationsfunktion pro Version:

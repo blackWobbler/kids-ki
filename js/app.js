@@ -8,6 +8,7 @@ import { createSidebar } from './ui/sidebar.js';
 import { createChatView } from './ui/chat.js';
 import { createComposer } from './ui/composer.js';
 import { createParents } from './ui/parents.js';
+import { createSeason } from './ui/season.js';
 import { confirmDialog, textDialog } from './ui/dialogs.js';
 import { setIcon, h, downloadBlob, modeIcon } from './ui/dom.js';
 import { texts } from './texts.js';
@@ -35,6 +36,7 @@ const sidebar = createSidebar({
   onExport: exportChats,
 });
 const parents = createParents({ onChanged: refreshAfterSettings });
+const season = createSeason();
 
 // ---------- Kopfzeile & Seitenleiste ----------
 
@@ -159,6 +161,7 @@ function showHome() {
   state.draftModeId = null;
   const s = settings.getSettings();
   const modes = tilesFor(s);
+  season.refresh();
   // Exactly one tile: skip the welcome screen and open that mode directly.
   if (modes.length === 1 && settings.isConfigured()) {
     pickMode(modes[0].id);

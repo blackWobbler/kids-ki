@@ -12,6 +12,8 @@ import { getMode, enabledModes, MODES, tilesFor } from '../js/modes.js';
 import { DEFAULT_PROMPTS } from '../js/prompts.js';
 import { TEXTS, textsFor } from '../js/texts.js';
 import * as chatService from '../js/chat-service.js';
+import { easterSunday, firstAdvent, mothersDay, seasonFor, seasonImage, HOLIDAYS } from '../js/seasons.js';
+import { isSeasonVisualOn } from '../js/ui/season.js';
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -845,6 +847,80 @@ test('Bilder: Größe, Validierung, Komprimierung', async () => {
   let code = null;
   try { await compressImage(new Blob(['kein bild'], { type: 'image/png' })); } catch (e) { code = e.code; }
   eq(code, 'unreadable');
+});
+
+// ---------------- Jahreszeiten-Bild ----------------
+
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const day = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d, 12); };
+
+test('Jahreszeiten: Ostersonntag und 1. Advent', () => {
+  eq([2026, 2027, 2028, 2019, 2038].map((y) => ymd(easterSunday(y))), ['2026-04-05', '2027-03-28', '2028-04-16', '2019-04-21', '2038-04-25']);
+  eq([2026, 2027, 2028, 2022, 2023].map((y) => ymd(firstAdvent(y))), ['2026-11-29', '2027-11-28', '2028-12-03', '2022-11-27', '2023-12-03']);
+});
+
+test('Jahreszeiten: Monatsbild und Feiertags-Zeiträume', () => {
+  const cases = {
+    '2026-01-01': 'newyear', '2026-01-02': '01-january', '2026-12-31': 'newyear',
+    '2026-02-11': '02-february', '2026-02-12': 'carneval', '2026-02-18': 'carneval', '2026-02-19': '02-february',
+    '2026-03-21': '03-march', '2026-03-22': 'easter', '2026-04-12': 'easter', '2026-04-13': '04-april',
+    '2027-03-14': 'easter', '2027-03-13': '03-march', '2027-04-04': 'easter', '2027-04-05': '04-april',
+    '2026-05-15': '05-may', '2026-07-01': '07-july', '2026-10-24': '10-october', '2026-10-25': 'halloween', '2026-10-31': 'halloween',
+    '2026-11-01': '11-november', '2026-11-07': '11-november', '2026-11-08': 'st-martin', '2026-11-12': 'st-martin', '2026-11-13': '11-november',
+    '2026-11-28': '11-november', '2026-11-29': 'advent-1', '2026-12-05': 'advent-1', '2026-12-06': 'nikolaus', '2026-12-07': 'advent-2',
+    '2026-12-12': 'advent-2', '2026-12-13': 'advent-3', '2026-12-19': 'advent-3', '2026-12-20': 'advent-4', '2026-12-23': 'advent-4',
+    '2026-12-24': 'christmas', '2026-12-26': 'christmas', '2026-12-27': '12-december', '2026-12-30': '12-december',
+    // 2028: 1st Advent on Dec 3, 4th Advent on Dec 24 -> advent-4 never shows (Christmas wins).
+    '2028-11-30': '11-november', '2028-12-02': '12-december', '2028-12-03': 'advent-1', '2028-12-17': 'advent-3', '2028-12-23': 'advent-3', '2028-12-24': 'christmas',
+    '2026-05-10': 'mothersday', '2026-05-09': '05-may', '2027-05-09': 'mothersday', '2026-05-17': 'syttende-mai', '2026-05-18': '05-may',
+  };
+  for (const [d, want] of Object.entries(cases)) eq(seasonFor(day(d)), want, d);
+  // Uhrzeit spielt keine Rolle.
+  eq(seasonFor(new Date(2026, 1, 12, 0, 0, 1)), 'carneval');
+  eq(seasonFor(new Date(2026, 1, 18, 23, 59, 59)), 'carneval');
+  eq(seasonImage(day('2026-06-10')), 'assets/seasons/06-june.webp');
+});
+
+test('Jahreszeiten: Muttertag und Geburtstag', () => {
+  eq([2026, 2027, 2028, 2030].map(mothersDay), [10, 9, 14, 12]);
+  const b = { birthDate: '2012-03-14' };
+  eq(seasonFor(day('2026-03-14'), b), 'birthday');
+  eq(seasonFor(day('2026-03-15'), b), '03-march');
+  eq(seasonFor(day('2026-03-14')), '03-march');
+  eq(seasonFor(day('2026-03-14'), { birthDate: '' }), '03-march');
+  // Feb 29: on Feb 28 in non-leap years.
+  eq(seasonFor(day('2027-02-28'), { birthDate: '2016-02-29' }), 'birthday');
+  eq(seasonFor(day('2028-02-28'), { birthDate: '2016-02-29' }), 'carneval'); // leap year: no birthday on Feb 28
+  eq(seasonFor(day('2028-02-29'), { birthDate: '2016-02-29' }), 'birthday');
+  // Priority: birthday beats Advent and Nikolaus, loses to Christmas and New Year.
+  eq(seasonFor(day('2026-12-06'), { birthDate: '2012-12-06' }), 'birthday');
+  eq(seasonFor(day('2026-12-01'), { birthDate: '2012-12-01' }), 'birthday');
+  eq(seasonFor(day('2026-12-24'), { birthDate: '2012-12-24' }), 'christmas');
+  eq(seasonFor(day('2027-01-01'), { birthDate: '2012-01-01' }), 'newyear');
+});
+
+test('Jahreszeiten: jede Bilddatei existiert', async () => {
+  const keys = [...new Set([
+    '01-january', '02-february', '03-march', '04-april', '05-may', '06-june',
+    '07-july', '08-august', '09-september', '10-october', '11-november', '12-december',
+    ...Object.values(HOLIDAYS).flat(),
+  ])];
+  eq(keys.length, 26);
+  for (const k of keys) {
+    const img = new Image();
+    img.src = new URL('../assets/seasons/' + k + '.webp', import.meta.url).href;
+    await img.decode().catch(() => { throw new Error('fehlt oder defekt: ' + k); });
+    eq([img.naturalWidth, img.naturalHeight], [1600, 900], k);
+  }
+});
+
+test('Jahreszeiten: Bild standardmäßig an, abschaltbar', () => {
+  settings._setStorage(memStorage());
+  eq(isSeasonVisualOn(), true);
+  settings.setPref('seasonVisual', false);
+  eq(isSeasonVisualOn(), false);
+  settings.setPref('seasonVisual', null);
+  eq(isSeasonVisualOn(), true);
 });
 
 // ---------------- Runner ----------------

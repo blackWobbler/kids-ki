@@ -5,3 +5,6 @@ GEMINI_BRIEFING.md
 
 .DS_Store
 node_modules/
+
+# Full-size season originals (WebP copies are shipped)
+assets/seasons/originals/
