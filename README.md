@@ -50,7 +50,7 @@ Unter **Guardrails** eine Regel anlegen und dem Key zuweisen:
 
 ### 4. Die App auf dem Rechner des Kindes
 
-1. Die App-Adresse öffnen, am besten in einem eigenen macOS-Konto oder Browser-Profil des Kindes. Dann als Lesezeichen und im Dock ablegen (die Adresse aus der Adresszeile in den Dock ziehen).
+1. In Chrome öffnen, im eigenen macOS-Konto des Kindes (ohne Admin-Rechte). Dann als App installieren: Menü (⋮) → **„Cast, speichern und teilen“ → „Seite als App installieren“**. Die App bekommt so ein eigenes Fenster und Icon in Programme und Dock. Alternativ als Lesezeichen speichern und die Adresse aus der Adresszeile in den Dock ziehen.
 2. Zahnrad oben rechts → **Eltern-PIN festlegen** (4 bis 6 Ziffern).
 3. **Name oder Spitzname**, **Geburtsdatum** und **Key** eintragen → **„Verbindung testen“** → **Speichern**. Das Alter wird aus dem Geburtsdatum berechnet und wächst automatisch mit.
 
@@ -62,14 +62,7 @@ Bis 11 Jahre gelten Ton und Malstil für Kinder, ab 12 für Jugendliche. Jeder B
 
 Die PIN schützt den Elternbereich vor versehentlichen Änderungen. Gegen ein technisch versiertes Kind hilft sie nicht, denn der Key lässt sich über die Entwicklerwerkzeuge des Browsers auslesen. **Die eigentliche Absicherung sind das Monatslimit und der Guardrail bei OpenRouter.** Sie gelten auch außerhalb der App.
 
-Optional lassen sich in Firefox die Entwicklerwerkzeuge sperren. Auf macOS empfiehlt Mozilla dafür systemweite Einstellungen statt `policies.json` ([Doku](https://firefox-admin-docs.mozilla.org/guides/policies-configuration/)). Im Terminal eines Admin-Kontos:
-
-```sh
-sudo defaults write /Library/Preferences/org.mozilla.firefox EnterprisePoliciesEnabled -bool TRUE
-sudo defaults write /Library/Preferences/org.mozilla.firefox DisableDeveloperTools -bool TRUE
-```
-
-Danach Firefox neu starten und `about:policies` öffnen: `DisableDeveloperTools` muss unter „Aktiv“ stehen. Die Sperre gilt für alle Konten auf dem Mac und bleibt auch nach Firefox-Updates bestehen. Rückgängig machst du sie mit `sudo defaults delete /Library/Preferences/org.mozilla.firefox <Name>`. Sie wirkt nur in Firefox, Safari und Chrome haben eigene Entwicklerwerkzeuge.
+Auf den Kinder-Macs läuft Chrome. Die Entwicklerwerkzeuge lassen sich in Chrome auf macOS nicht ohne Geräteverwaltung (MDM) systemweit sperren. Das ist auch nicht nötig, solange das Kind ein eigenes macOS-Konto **ohne Admin-Rechte** hat: Es kann zwar die Entwicklerwerkzeuge öffnen, aber nichts Systemweites ändern. Selbst wenn es den Key ausliest, gelten weiterhin Monatslimit und Guardrail. Wer die Sperre trotzdem möchte, nimmt Firefox und folgt der [Mozilla-Doku](https://firefox-admin-docs.mozilla.org/guides/policies-configuration/).
 
 **Wichtig:** Löscht das Kind die Browserdaten, sind die Chats weg. Mit „Meine Chats sichern“ in der Seitenleiste lassen sie sich als Datei speichern.
 

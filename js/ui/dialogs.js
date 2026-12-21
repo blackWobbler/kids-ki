@@ -17,16 +17,21 @@ export function confirmDialog(text, { ok = 'Ja', danger = true } = {}) {
     const done = (result) => {
       okBtn.removeEventListener('click', onOk);
       cancelBtn.removeEventListener('click', onCancel);
-      d.removeEventListener('close', onClose);
+      d.removeEventListener('cancel', onEscape);
       if (d.open) d.close();
       resolve(result);
     };
     const onOk = () => done(true);
     const onCancel = () => done(false);
-    const onClose = () => done(false); // Escape
+    // `cancel` feuert synchron bei Escape. Das `close`-Event kommt verzögert
+    // und würde sonst einen kurz danach neu geöffneten Dialog sofort schließen.
+    const onEscape = (e) => {
+      e.preventDefault();
+      done(false);
+    };
     okBtn.addEventListener('click', onOk);
     cancelBtn.addEventListener('click', onCancel);
-    d.addEventListener('close', onClose);
+    d.addEventListener('cancel', onEscape);
     d.showModal();
     cancelBtn.focus();
   });
@@ -50,7 +55,7 @@ export function textDialog(label, { value = '', ok = 'Speichern', maxLength = 40
     const done = (result) => {
       form.removeEventListener('submit', onSubmit);
       cancelBtn.removeEventListener('click', onCancel);
-      d.removeEventListener('close', onClose);
+      d.removeEventListener('cancel', onEscape);
       if (d.open) d.close();
       resolve(result);
     };
@@ -59,10 +64,15 @@ export function textDialog(label, { value = '', ok = 'Speichern', maxLength = 40
       done(input.value.replace(/\s+/g, ' ').trim() || null);
     };
     const onCancel = () => done(null);
-    const onClose = () => done(null); // Escape
+    // `cancel` feuert synchron bei Escape. Das `close`-Event kommt verzögert
+    // und würde sonst einen kurz danach neu geöffneten Dialog sofort schließen.
+    const onEscape = (e) => {
+      e.preventDefault();
+      done(null);
+    };
     form.addEventListener('submit', onSubmit);
     cancelBtn.addEventListener('click', onCancel);
-    d.addEventListener('close', onClose);
+    d.addEventListener('cancel', onEscape);
     d.showModal();
     input.focus();
     input.select();

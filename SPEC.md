@@ -11,7 +11,7 @@ Nicht-Ziele (Version 1): Eltern-Einsicht in Chats, Synchronisation zwischen Ger�
 ## 2. Zielumgebung
 
 - Hardware: auch ältere Macs, z. B. mit macOS 12 Monterey.
-- Browser: Firefox (aktuell, primär). Chrome 150 muss ebenfalls funktionieren.
+- Browser: Chrome (primär auf den Kinder-Macs, auch als installierte Web-App). Aktueller Firefox muss ebenfalls funktionieren.
 - Erlaubt ist jedes HTML-, CSS- und JS-Feature, das in Chrome 150 und in aktuellem Firefox stabil läuft, inklusive ES-Module, `async/await`, CSS Custom Properties, `:has()`, Nesting.
 - Kein experimentelles API, kein Feature hinter Flags.
 
@@ -64,7 +64,7 @@ In der App:
 
 - Eltern-PIN (4 bis 6 Ziffern) schützt vor versehentlichen Änderungen, nicht vor Angriffen. Speicherung als PBKDF2-SHA-256 mit Zufalls-Salt (`crypto.subtle`). Es gibt keine Standard-PIN: Beim ersten Öffnen des Elternbereichs wird eine PIN festgelegt.
 - Nach 5 Fehleingaben 60 Sekunden Sperre.
-- Optionale Härtung: Firefox-Richtlinie `DisableDeveloperTools` per `policies.json` im Kinder-Profil (Anleitung in der README).
+- Härtung auf den Kinder-Macs: eigenes macOS-Konto ohne Admin-Rechte. In Chrome lassen sich die Entwicklerwerkzeuge ohne Geräteverwaltung (MDM) nicht systemweit sperren; deshalb sind Monatslimit und Guardrail die Absicherung.
 
 ## 5. Profil und Modi
 
@@ -234,7 +234,7 @@ Hinweis: Löscht das Kind die Browserdaten, sind die Chats weg. Darauf in der Ap
 
 1. OpenRouter: Guthaben aufladen, zwei Keys anlegen, Budget-, Modell- und Datenschutz-Policies zuweisen.
 2. GitHub: Repo anlegen, Dateien hochladen, Pages aktivieren.
-3. Pro iMac: eigenes macOS-Konto oder Firefox-Profil für das Kind, URL als Lesezeichen und als Dock-Verknüpfung (URL in den Dock ziehen), optional `policies.json`.
+3. Pro iMac: eigenes macOS-Konto ohne Admin-Rechte für das Kind. In Chrome die Seite als App installieren (Menü → „Cast, speichern und teilen“ → „Seite als App installieren“), alternativ URL als Lesezeichen und in den Dock ziehen.
 4. App öffnen, Zahnrad, PIN setzen, Profil, Key, Verbindung testen.
 
 ## 13. Offene Prüfpunkte
