@@ -15,8 +15,10 @@ export function createSeason() {
 
   function render() {
     const on = isSeasonVisualOn();
+    // The modern dark theme uses its own night variants (no CSS filter can make paper dark).
+    const dark = document.documentElement.dataset.colorScheme === 'dark';
     // Checked on every call, so a new month (or holiday) shows after the next view change.
-    const next = seasonImage(new Date(), { birthDate: getSettings().profile.birthDate });
+    const next = seasonImage(new Date(), { birthDate: getSettings().profile.birthDate, dark });
     if (on && next !== url) {
       url = next;
       side.style.backgroundImage = `url("${url}")`;

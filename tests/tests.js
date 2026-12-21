@@ -879,6 +879,8 @@ test('Jahreszeiten: Monatsbild und Feiertags-Zeiträume', () => {
   eq(seasonFor(new Date(2026, 1, 12, 0, 0, 1)), 'carneval');
   eq(seasonFor(new Date(2026, 1, 18, 23, 59, 59)), 'carneval');
   eq(seasonImage(day('2026-06-10')), 'assets/seasons/06-june.webp');
+  eq(seasonImage(day('2026-06-10'), { dark: true }), 'assets/seasons/dark/06-june.webp');
+  eq(seasonImage(day('2026-12-24'), { dark: true, birthDate: '2012-12-24' }), 'assets/seasons/dark/christmas.webp');
 });
 
 test('Jahreszeiten: Muttertag und Geburtstag', () => {
@@ -906,11 +908,13 @@ test('Jahreszeiten: jede Bilddatei existiert', async () => {
     ...Object.values(HOLIDAYS).flat(),
   ])];
   eq(keys.length, 26);
-  for (const k of keys) {
-    const img = new Image();
-    img.src = new URL('../assets/seasons/' + k + '.webp', import.meta.url).href;
-    await img.decode().catch(() => { throw new Error('fehlt oder defekt: ' + k); });
-    eq([img.naturalWidth, img.naturalHeight], [1600, 900], k);
+  for (const dir of ['', 'dark/']) {
+    for (const k of keys) {
+      const img = new Image();
+      img.src = new URL('../assets/seasons/' + dir + k + '.webp', import.meta.url).href;
+      await img.decode().catch(() => { throw new Error('fehlt oder defekt: ' + dir + k); });
+      eq([img.naturalWidth, img.naturalHeight], [1600, 900], dir + k);
+    }
   }
 });
 

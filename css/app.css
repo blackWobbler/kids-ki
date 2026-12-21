@@ -838,13 +838,11 @@ body {
 [data-theme="modern"][data-color-scheme="dark"] [data-mode="assistant"] { --mode-color: #8b93ff; }
 [data-theme="modern"][data-color-scheme="dark"] [data-mode="norsk"] { --mode-color: #ff7a85; }
 
-/* Dark: multiply would turn the picture black. Instead a dimmed, slightly
-   desaturated picture at low opacity; the paper becomes a faint glow. */
+/* Dark: dedicated night variants (assets/seasons/dark/*). Multiply would turn
+   them black, so no blend mode; the mask fades the painted paper into the sidebar. */
 [data-theme="modern"][data-color-scheme="dark"] .season-side {
   mix-blend-mode: normal;
-  opacity: 0.32;
-  filter: brightness(0.75) saturate(0.85);
-  mask-image: radial-gradient(ellipse 45% 45% at 50% 55%, #000 10%, transparent 100%);
+  mask-image: radial-gradient(ellipse 55% 55% at 50% 50%, #000 40%, transparent 100%);
 }
 
 [data-theme="modern"] .btn { border-radius: var(--radius-small); }

@@ -110,7 +110,8 @@ export function seasonFor(date = new Date(), { birthDate } = {}) {
   return MONTHS[mo];
 }
 
-/** Relative URL of the motif for a date. */
-export function seasonImage(date = new Date(), opts) {
-  return SEASON_DIR + seasonFor(date, opts) + '.webp';
+/** Relative URL of the motif for a date. `dark` picks the night variant. */
+export function seasonImage(date = new Date(), opts = {}) {
+  const dir = opts.dark ? 'dark/' : '';
+  return SEASON_DIR + dir + seasonFor(date, opts) + '.webp';
 }

@@ -464,8 +464,19 @@ try {
     await load();
     if ((await scheme()) !== after) throw new Error('Wahl nicht gespeichert');
     await shot('12-teen-' + after);
+    // The sidebar picture follows the colour scheme: night variants in dark mode.
+    const seasonUrl = () => evaluate(`return getComputedStyle(document.getElementById('season-side')).backgroundImage.match(/url\\\"?(.*?)\\\"?\\)/)?.[1] || ''`);
+    if (after === 'dark') {
+      const u = await seasonUrl();
+      if (!u.includes('/assets/seasons/dark/')) throw new Error('kein dunkles Bild: ' + u);
+      const dec = await evaluate(`const u = getComputedStyle(document.getElementById('season-side')).backgroundImage.match(/url\\"?(.*?)\\"?\\)/)[1]; const img = new Image(); img.src = u; try { await img.decode(); } catch { return false; } return img.naturalWidth === 1600 && img.naturalHeight === 900;`);
+      if (!dec) throw new Error('dunkles Bild nicht ladbar');
+    } else if ((await seasonUrl()).includes('/dark/')) throw new Error('helles Design zeigt dunkles Bild');
     await click('#theme-toggle');
     if ((await scheme()) !== before) throw new Error('zurück geht nicht');
+    if (before === 'dark') {
+      if (!(await seasonUrl()).includes('/assets/seasons/dark/')) throw new Error('Schalter zurück: kein dunkles Bild');
+    } else if ((await seasonUrl()).includes('/dark/')) throw new Error('Schalter zurück: noch dunkles Bild');
     const pref = await evaluate('return JSON.parse(localStorage.getItem("kki.prefs") || "{}").colorScheme ?? null');
     if (pref !== null) throw new Error('Systemwahl sollte keinen Wert speichern: ' + pref);
   });

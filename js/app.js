@@ -67,6 +67,8 @@ function applyTheme() {
   setIcon(themeBtn, dark ? 'sun' : 'moon');
   themeBtn.setAttribute('aria-label', dark ? 'Helles Design' : 'Dunkles Design');
   themeBtn.title = dark ? 'Helles Design' : 'Dunkles Design';
+  // Dark mode shows its own night picture, so the sidebar image may need to change.
+  season.refresh();
 }
 
 themeBtn.addEventListener('click', () => {
