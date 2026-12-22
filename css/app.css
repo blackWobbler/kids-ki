@@ -727,18 +727,20 @@ body {
 
 /* ---------- Seasonal picture (sidebar) ---------- */
 
-/* Watercolour on cream paper: multiply lets the paper melt into light
-   backgrounds; the mask fades the edges so no rectangle is visible. */
+/* Small cut-out 3D motif on a transparent square. The image is decorative;
+   a soft drop shadow lifts it off the sidebar. */
 .season-side {
   flex: none;
-  background-repeat: no-repeat;
-  background-size: cover;
-  pointer-events: none;
-  mix-blend-mode: multiply;
-  height: 130px;
-  margin: 0 -0.5rem;
-  background-position: center 80%;
-  mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 55%, transparent 100%);
+  align-self: center;
+  width: 120px;
+  height: 120px;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.12));
+}
+.season-side img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 .season-toggle {
   align-self: center;
@@ -838,11 +840,9 @@ body {
 [data-theme="modern"][data-color-scheme="dark"] [data-mode="assistant"] { --mode-color: #8b93ff; }
 [data-theme="modern"][data-color-scheme="dark"] [data-mode="norsk"] { --mode-color: #ff7a85; }
 
-/* Dark: dedicated night variants (assets/seasons/dark/*). Multiply would turn
-   them black, so no blend mode; the mask fades the painted paper into the sidebar. */
+/* Dark: the night variants are cut out too; a deeper shadow keeps them grounded. */
 [data-theme="modern"][data-color-scheme="dark"] .season-side {
-  mix-blend-mode: normal;
-  mask-image: radial-gradient(ellipse 55% 55% at 50% 50%, #000 40%, transparent 100%);
+  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.45));
 }
 
 [data-theme="modern"] .btn { border-radius: var(--radius-small); }

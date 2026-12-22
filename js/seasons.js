@@ -1,4 +1,4 @@
-// Seasonal background motif: one image per month, plus holiday overrides.
+// Seasonal sidebar motif: one cut-out object per month, plus holiday overrides.
 // Pure date logic, no DOM. All dates are local calendar days.
 
 const MONTHS = [
@@ -20,6 +20,41 @@ export const HOLIDAYS = Object.freeze({
   carnival: 'carneval',
   easter: 'easter',
 });
+
+// German occasion labels for the sidebar tooltip, keyed by motif key.
+export const SEASON_LABELS = Object.freeze({
+  newyear: 'Guten Rutsch und frohes neues Jahr!',
+  christmas: 'Frohe Weihnachten!',
+  birthday: 'Alles Gute zum Geburtstag!',
+  nikolaus: 'Nikolaus',
+  'st-martin': 'St. Martin',
+  halloween: 'Halloween',
+  mothersday: 'Muttertag',
+  'syttende-mai': 'Syttende Mai (17. Mai)',
+  'advent-1': '1. Advent',
+  'advent-2': '2. Advent',
+  'advent-3': '3. Advent',
+  'advent-4': '4. Advent',
+  carneval: 'Karneval',
+  easter: 'Frohe Ostern!',
+  '01-january': 'Januar',
+  '02-february': 'Februar',
+  '03-march': 'März',
+  '04-april': 'April',
+  '05-may': 'Mai',
+  '06-june': 'Juni',
+  '07-july': 'Juli',
+  '08-august': 'August',
+  '09-september': 'September',
+  '10-october': 'Oktober',
+  '11-november': 'November',
+  '12-december': 'Dezember',
+});
+
+/** German occasion label for a motif key, or '' if unknown. */
+export function seasonLabel(key) {
+  return SEASON_LABELS[key] || '';
+}
 
 export const SEASON_DIR = 'assets/seasons/';
 
@@ -112,6 +147,6 @@ export function seasonFor(date = new Date(), { birthDate } = {}) {
 
 /** Relative URL of the motif for a date. `dark` picks the night variant. */
 export function seasonImage(date = new Date(), opts = {}) {
-  const dir = opts.dark ? 'dark/' : '';
+  const dir = opts.dark ? 'dark/' : 'light/';
   return SEASON_DIR + dir + seasonFor(date, opts) + '.webp';
 }

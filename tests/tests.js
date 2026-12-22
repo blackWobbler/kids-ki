@@ -12,7 +12,7 @@ import { getMode, enabledModes, MODES, tilesFor } from '../js/modes.js';
 import { DEFAULT_PROMPTS } from '../js/prompts.js';
 import { TEXTS, textsFor } from '../js/texts.js';
 import * as chatService from '../js/chat-service.js';
-import { easterSunday, firstAdvent, mothersDay, seasonFor, seasonImage, HOLIDAYS } from '../js/seasons.js';
+import { easterSunday, firstAdvent, mothersDay, seasonFor, seasonImage, seasonLabel, HOLIDAYS } from '../js/seasons.js';
 import { isSeasonVisualOn } from '../js/ui/season.js';
 
 const tests = [];
@@ -878,7 +878,7 @@ test('Jahreszeiten: Monatsbild und Feiertags-Zeiträume', () => {
   // Uhrzeit spielt keine Rolle.
   eq(seasonFor(new Date(2026, 1, 12, 0, 0, 1)), 'carneval');
   eq(seasonFor(new Date(2026, 1, 18, 23, 59, 59)), 'carneval');
-  eq(seasonImage(day('2026-06-10')), 'assets/seasons/06-june.webp');
+  eq(seasonImage(day('2026-06-10')), 'assets/seasons/light/06-june.webp');
   eq(seasonImage(day('2026-06-10'), { dark: true }), 'assets/seasons/dark/06-june.webp');
   eq(seasonImage(day('2026-12-24'), { dark: true, birthDate: '2012-12-24' }), 'assets/seasons/dark/christmas.webp');
 });
@@ -901,6 +901,19 @@ test('Jahreszeiten: Muttertag und Geburtstag', () => {
   eq(seasonFor(day('2027-01-01'), { birthDate: '2012-01-01' }), 'newyear');
 });
 
+test('Jahreszeiten: Beschriftung für jedes Motiv', () => {
+  const keys = new Set();
+  for (let d = new Date(2026, 0, 1, 12); d.getFullYear() === 2026; d.setDate(d.getDate() + 1)) {
+    keys.add(seasonFor(d));
+  }
+  keys.add('advent-4'); // Does not show in 2028 (4th Advent falls on Dec 24).
+  keys.add('birthday');
+  for (const k of keys) assert(seasonLabel(k).trim().length > 0, 'fehlt: ' + k);
+  eq(seasonLabel('newyear'), 'Guten Rutsch und frohes neues Jahr!');
+  eq(seasonLabel('advent-3'), '3. Advent');
+  eq(seasonLabel('unknown'), '');
+});
+
 test('Jahreszeiten: jede Bilddatei existiert', async () => {
   const keys = [...new Set([
     '01-january', '02-february', '03-march', '04-april', '05-may', '06-june',
@@ -908,12 +921,12 @@ test('Jahreszeiten: jede Bilddatei existiert', async () => {
     ...Object.values(HOLIDAYS).flat(),
   ])];
   eq(keys.length, 26);
-  for (const dir of ['', 'dark/']) {
+  for (const dir of ['light/', 'dark/']) {
     for (const k of keys) {
       const img = new Image();
       img.src = new URL('../assets/seasons/' + dir + k + '.webp', import.meta.url).href;
       await img.decode().catch(() => { throw new Error('fehlt oder defekt: ' + dir + k); });
-      eq([img.naturalWidth, img.naturalHeight], [1600, 900], dir + k);
+      eq([img.naturalWidth, img.naturalHeight], [512, 512], dir + k);
     }
   }
 });

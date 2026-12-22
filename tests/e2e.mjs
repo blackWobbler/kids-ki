@@ -380,12 +380,13 @@ try {
   });
 
   await step('Jahreszeiten-Bild: Seitenleiste, auch im Chat, abschaltbar, bei niedrigem Fenster aus, keine Überlappung', async () => {
-    const vis = () => evaluate(`const el = document.getElementById('season-side'); return !el.hidden && getComputedStyle(el).display !== 'none' && getComputedStyle(el).backgroundImage.includes('assets/seasons/') && el.getBoundingClientRect().height > 50;`);
+    const vis = () => evaluate(`const el = document.getElementById('season-side'); const img = el.querySelector('img'); return !el.hidden && getComputedStyle(el).display !== 'none' && !!img && img.src.includes('/assets/seasons/light/') && el.getBoundingClientRect().height >= 100;`);
     await click('#new-chat');
     await waitFor('document.querySelector("#chat .welcome")');
     if (!(await vis())) throw new Error('Bild fehlt auf Startseite');
-    const ok = await evaluate(`const u = getComputedStyle(document.getElementById('season-side')).backgroundImage.match(/url\\("?(.*?)"?\\)/)[1]; const img = new Image(); img.src = u; try { await img.decode(); } catch { return false; } return u.endsWith('.webp') && img.naturalWidth === 1600 && img.naturalHeight === 900;`);
-    if (!ok) throw new Error('Bilddatei nicht ladbar');
+    await waitFor('(() => { const img = document.querySelector("#season-side img"); return img && img.currentSrc.includes("/assets/seasons/light/") && img.naturalWidth === 512 && img.naturalHeight === 512; })()');
+    const title = await evaluate('return document.getElementById("season-side").title');
+    if (!title) throw new Error('Tooltip fehlt');
     await shot('10a-season-kind');
     await click('.mode-card[data-mode="chat"]');
     if (!(await vis())) throw new Error('Bild fehlt im Chat');
@@ -465,18 +466,17 @@ try {
     if ((await scheme()) !== after) throw new Error('Wahl nicht gespeichert');
     await shot('12-teen-' + after);
     // The sidebar picture follows the colour scheme: night variants in dark mode.
-    const seasonUrl = () => evaluate(`return getComputedStyle(document.getElementById('season-side')).backgroundImage.match(/url\\\"?(.*?)\\\"?\\)/)?.[1] || ''`);
+    const seasonUrl = () => evaluate(`const img = document.querySelector('#season-side img'); return img ? img.src : ''`);
     if (after === 'dark') {
       const u = await seasonUrl();
       if (!u.includes('/assets/seasons/dark/')) throw new Error('kein dunkles Bild: ' + u);
-      const dec = await evaluate(`const u = getComputedStyle(document.getElementById('season-side')).backgroundImage.match(/url\\"?(.*?)\\"?\\)/)[1]; const img = new Image(); img.src = u; try { await img.decode(); } catch { return false; } return img.naturalWidth === 1600 && img.naturalHeight === 900;`);
-      if (!dec) throw new Error('dunkles Bild nicht ladbar');
-    } else if ((await seasonUrl()).includes('/dark/')) throw new Error('helles Design zeigt dunkles Bild');
+      await waitFor('(() => { const img = document.querySelector("#season-side img"); return img && img.currentSrc.includes("/assets/seasons/dark/") && img.naturalWidth === 512 && img.naturalHeight === 512; })()');
+    } else if (!(await seasonUrl()).includes('/assets/seasons/light/')) throw new Error('helles Design zeigt kein helles Bild');
     await click('#theme-toggle');
     if ((await scheme()) !== before) throw new Error('zurück geht nicht');
     if (before === 'dark') {
       if (!(await seasonUrl()).includes('/assets/seasons/dark/')) throw new Error('Schalter zurück: kein dunkles Bild');
-    } else if ((await seasonUrl()).includes('/dark/')) throw new Error('Schalter zurück: noch dunkles Bild');
+    } else if (!(await seasonUrl()).includes('/assets/seasons/light/')) throw new Error('Schalter zurück: kein helles Bild');
     const pref = await evaluate('return JSON.parse(localStorage.getItem("kki.prefs") || "{}").colorScheme ?? null');
     if (pref !== null) throw new Error('Systemwahl sollte keinen Wert speichern: ' + pref);
   });

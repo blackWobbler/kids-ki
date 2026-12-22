@@ -11,3 +11,6 @@ assets/seasons/originals/
 
 # Small agent preview images from scripts/thumb.sh
 .thumbs/
+
+# Raw image downloads (e.g. from Gemini) before processing
+incoming/
